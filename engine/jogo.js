@@ -1,0 +1,475 @@
+/**
+ * Motor do Alter Ego. Uso:
+ *   let s = criarPartida([deckA, deckB], semente);
+ *   const jogadas = jogadasLegais(s, jogador);
+ *   s = aplicar(s, jogador, jogadas[0]);
+ * `aplicar` nunca altera o estado recebido: devolve outro.
+ */
+import { CONFIG } from "./config.js";
+import { CARTAS, COMPORTAMENTO, implementada } from "./cartas.js";
+import { sortear, embaralhar } from "./rng.js";
+import { OPERACOES, ganchos } from "./operacoes.js";
+import { validateDeck } from "../referencia/deckRules.js";
+import {
+  outro, inst, dadosDe, compDe, registrar, nomeJ, ehDefensiva, ehOfensiva, atributo, dropsAtivos,
+  pagarDrops, disparar, empilhar, perderVida, comprar, retirar, mover, destruir, alvos,
+} from "./nucleo.js";
+
+export { atributo } from "./nucleo.js";
+
+/* ---------- Início ---------- */
+
+/** Problemas que impedem o monte de DROPs de ser usado. */
+export function validarMonteDrops(deck, total = CONFIG.tamanhoMonteDrops) {
+  const cores = CARTAS.get(deck.alterEgoId).colors, monte = deck.dropPile ?? {}, erros = [];
+  for (const [cor, q] of Object.entries(monte)) {
+    if (!cores.includes(cor)) erros.push(`DROP ${cor} não é da identidade do Alter Ego.`);
+    if (!Number.isInteger(q) || q < 0) erros.push(`Quantidade inválida de DROP ${cor}.`);
+  }
+  const soma = Object.values(monte).reduce((a, b) => a + b, 0);
+  if (Object.values(monte).some((q) => q > CONFIG.dropsDisponiveisPorCor)) erros.push(`Há só ${CONFIG.dropsDisponiveisPorCor} DROPs de cada cor.`);
+  if (soma !== total) erros.push(`Monte de DROPs: ${soma}/${total}.`);
+  return erros;
+}
+/** Cartas cujo custo passa da quantidade de DROPs daquela cor. O deck é válido; é só aviso. */
+export function cartasSemDropSuficiente(deck) {
+  return Object.keys(deck.mainDeck).map((id) => CARTAS.get(id))
+    .filter((c) => !/Transpor/.test(c.effect ?? "") && c.cost > (deck.dropPile?.[c.colors[0]] ?? 0))
+    .map((c) => ({ id: c.id, nome: c.name, custo: c.cost, drops: deck.dropPile?.[c.colors[0]] ?? 0 }));
+}
+
+/**
+ * deck = { alterEgoId, mainDeck: { id: quantidade }, dropPile?: { cor: quantidade } }
+ * Sem `dropPile` (é o caso dos decks do site), o jogador escolhe os 10 DROPs antes de a partida começar.
+ */
+export function criarPartida(decks, semente = 1, regras = {}) {
+  const cfg = { ...CONFIG, ...regras };
+  const s = {
+    cfg, rng: semente >>> 0, turno: 0, ativo: 0, fase: "inicio", prioridade: null, passes: 0,
+    cartas: [], jogadores: [], pilha: [], gatilhos: [], resolvendo: null, pendente: null,
+    proximoItem: 0, combate: null, fim: null, historico: [], efeitos: [], exumar: [],
+  };
+  decks.forEach((d, j) => {
+    const ae = CARTAS.get(d.alterEgoId);
+    const faltam = [d.alterEgoId, ...Object.keys(d.mainDeck)].filter((id) => !implementada(id));
+    if (faltam.length) throw new Error(`Cartas ainda não implementadas: ${faltam.join(", ")}`);
+    const erros = validateDeck({ alterEgo: ae, mainDeck: d.mainDeck, sideboard: {}, cardIndex: CARTAS });
+    if (d.dropPile) erros.push(...validarMonteDrops(d, cfg.tamanhoMonteDrops));
+    if (erros.length) throw new Error(erros.join(" "));
+    const p = {
+      alterEgo: d.alterEgoId, vida: ae.attributes.vida, ativo: true,
+      deck: [], mao: [], descarte: [], campo: [], anexos: [], drops: [],
+      monteDrops: d.dropPile ? Object.fromEntries(ae.colors.map((c) => [c, d.dropPile[c] ?? 0])) : null,
+      usos: {}, causouPerda: false, danoBaseExtra: 0, semDeckNaCompra: false,
+      reducoes: [], descartouTopo: 0, aeAtivadoPorEfeito: false,
+    };
+    for (const [id, q] of Object.entries(d.mainDeck)) for (let k = 0; k < q; k++) {
+      s.cartas.push({ id, dono: j, ativo: true, bonus: 0, bonusTurno: 0, dano: 0 });
+      p.deck.push(s.cartas.length - 1);
+    }
+    s.jogadores.push(p);
+    embaralhar(s, p.deck);
+  });
+  preparar(s);
+  return s;
+}
+
+/** Antes da partida: cada um fecha seu monte de DROPs e depois rolam o dado. */
+function preparar(s) {
+  const j = s.jogadores.findIndex((p) => !p.monteDrops);
+  if (j >= 0) {
+    const [a, b] = CARTAS.get(s.jogadores[j].alterEgo).colors, total = s.cfg.tamanhoMonteDrops, max = s.cfg.dropsDisponiveisPorCor, opcoes = [];
+    for (let q = Math.min(total, max); q >= 0 && total - q <= max; q--) opcoes.push({ monte: { [a]: q, [b]: total - q } });
+    s.pendente = { tipo: "monteDrops", jogador: j, texto: `Monte seu baralho com ${total} DROPs`, opcoes };
+    return;
+  }
+  let a, b;
+  do { a = 1 + sortear(s, 6); b = 1 + sortear(s, 6); } while (a === b);
+  const vence = a > b ? 0 : 1;
+  registrar(s, `Dado: J1 tirou ${a}, J2 tirou ${b}.`);
+  s.pendente = { tipo: "quemComeca", jogador: vence, texto: "Você venceu o dado. Quem começa?", opcoes: [{ comeca: vence }, { comeca: outro(vence) }] };
+}
+
+function pedirMulligan(s, j) {
+  const mao = s.jogadores[j].mao;
+  const opcoes = Array.from({ length: 2 ** mao.length }, (_, m) => ({ trocar: mao.filter((_, b) => m & (1 << b)) }));
+  s.pendente = { tipo: "mulligan", jogador: j, texto: "Escolha as cartas que quer trocar", opcoes };
+}
+
+/* ---------- Turno ---------- */
+
+function iniciarTurno(s) {
+  s.turno++;
+  const p = s.jogadores[s.ativo];
+  registrar(s, `Turno ${s.turno}: ${nomeJ(s, s.ativo)}.`);
+  // Preparação: tudo que está desativado fica ativo. Sem prioridade.
+  s.fase = "preparacao";
+  // Efeitos "até o começo do seu próximo turno" acabam agora.
+  s.efeitos = s.efeitos.filter((e) => !(e.ate === "inicioTurno" && e.ctrl === s.ativo));
+  p.ativo = true;
+  p.drops.forEach((d) => { d.ativo = true; });
+  p.campo.forEach((i) => { const k = inst(s, i); if (k.presa) k.presa = false; else k.ativo = true; }); // Liberdade Condicional
+  s.jogadores.forEach((q) => { q.usos = {}; q.causouPerda = false; q.descartouTopo = 0; q.aeAtivadoPorEfeito = false; });
+  // Compra. Sem prioridade.
+  s.fase = "compra";
+  if (s.turno > 1 || s.cfg.primeiroTurnoCompra) {
+    if (!p.deck.length) { p.semDeckNaCompra = true; return; } // a checagem encerra a partida
+    comprar(s, s.ativo, s.cfg.compraPorTurno, false);
+  }
+  // DROPs. Sem prioridade.
+  s.fase = "drops";
+  const cores = Object.keys(p.monteDrops), opcoes = [];
+  const tem = (lista) => cores.every((c) => lista.filter((x) => x === c).length <= p.monteDrops[c]);
+  const gerar = (lista, de) => {
+    if (tem(lista)) opcoes.push({ cores: lista });
+    if (lista.length < s.cfg.dropsPorTurno) for (let k = de; k < cores.length; k++) gerar([...lista, cores[k]], k);
+  };
+  gerar([], 0);
+  if (opcoes.length === 1) { s.fase = "principal"; darPrioridade(s, s.ativo); return; } // monte acabou
+  s.pendente = { tipo: "drops", jogador: s.ativo, texto: `Escolha até ${s.cfg.dropsPorTurno} DROPs`, opcoes };
+}
+
+function etapaFinal(s) {
+  s.fase = "final";
+  s.prioridade = null;
+  const mao = s.jogadores[s.ativo].mao;
+  if (mao.length > s.cfg.limiteMao) {
+    s.pendente = { tipo: "limiteMao", jogador: s.ativo, texto: `Descarte até ficar com ${s.cfg.limiteMao} cartas`, opcoes: mao.map((carta) => ({ carta })) };
+    return;
+  }
+  // Reforço perene: desanexa no final do seu turno, tendo atacado ou não (C10).
+  for (const i of [...s.jogadores[s.ativo].anexos]) if (compDe(s, i).desanexaFimTurno) mover(s, i, "descarte");
+  s.cartas.forEach((k) => { k.bonusTurno = 0; });
+  s.jogadores.forEach((q) => { q.reducoes = q.reducoes.filter((r) => r.ate !== "turno"); });
+  s.ativo = outro(s.ativo);
+  iniciarTurno(s);
+}
+
+const darPrioridade = (s, j) => { s.prioridade = j; s.passes = 0; };
+
+/* ---------- Combate ---------- */
+
+function declararCombate(s) {
+  const j = s.ativo, p = s.jogadores[j];
+  p.ativo = false;
+  s.fase = "combate";
+  s.combate = { atacante: j, etapa: "efeitos" };
+  registrar(s, `${nomeJ(s, j)} declara combate.`);
+  disparar(s, j, "AE", "aoAtacar");
+  p.anexos.forEach((i) => disparar(s, j, i, "aoAtacar"));
+  darPrioridade(s, j);
+}
+
+/** Dano e checagem: tudo ao mesmo tempo. */
+function resolverDano(s) {
+  const j = s.combate.atacante, d = outro(j), p = s.jogadores[j], q = s.jogadores[d];
+  const ofensivas = p.anexos.filter((i) => ehOfensiva(dadosDe(s, i)));
+  const desanexam = ofensivas.filter((i) => !compDe(s, i).desanexaFimTurno);
+  const ataque = CARTAS.get(p.alterEgo).attributes.ataque + p.danoBaseExtra + ofensivas.reduce((t, i) => t + atributo(s, i), 0);
+  let resto = ataque;
+  // A última defensiva jogada é a primeira a sofrer o dano. A defesa do Alter Ego vem por último.
+  const defesas = q.anexos.filter((i) => ehDefensiva(dadosDe(s, i))).reverse();
+  for (const i of defesas) {
+    const absorve = Math.min(resto, atributo(s, i));
+    inst(s, i).dano += absorve;
+    resto -= absorve;
+  }
+  resto = Math.max(0, resto - CARTAS.get(q.alterEgo).attributes.defesa);
+  q.vida -= resto;
+  registrar(s, `Combate: ataque ${ataque}, ${resto} de dano em ${nomeJ(s, d)} (${q.vida}).`);
+  for (const i of desanexam) { mover(s, i, "descarte"); disparar(s, j, i, "aoFimCombate"); }
+  p.danoBaseExtra = 0;
+  s.combate.etapa = "fim";
+  darPrioridade(s, j);
+}
+
+/* ---------- Jogar cartas e usar habilidades ---------- */
+
+const casaReducao = (c, r) => (!r.tipo || c.type === r.tipo) && (!r.cor || c.colors[0] === r.cor) && (!r.subtipo || c.subtype === r.subtipo);
+
+/**
+ * Custo final da carta. Aumentos: Dra. Nebula nas Especiais do oponente.
+ * Reduções: "a sua próxima carta ... jogada da mão". Nunca fica negativo.
+ */
+export function custoDe(s, i, reducao = 0) {
+  const c = dadosDe(s, i), j = inst(s, i).dono, p = s.jogadores[j];
+  let custo = c.cost - reducao;
+  if (c.subtype === "especial") s.jogadores.forEach((q, k) => {
+    const cada = COMPORTAMENTO[q.alterEgo]?.aumentaEspeciaisRivais;
+    if (k !== j && cada) custo += Math.floor(q.descarte.length / cada);
+  });
+  if (p.mao.includes(i)) for (const r of p.reducoes) if (casaReducao(c, r)) custo -= r.valor;
+  return Math.max(0, custo);
+}
+
+const corExigida = (s, i) => (compDe(s, i).transpor ? null : dadosDe(s, i).colors[0]);
+
+/** Formas de jogar a carta agora, olhando só custo e alvo (não o momento). */
+function formasDeJogar(s, j, i, gratis = false, reducao = 0) {
+  const comp = compDe(s, i), p = s.jogadores[j];
+  if (!gratis && dropsAtivos(s, j, corExigida(s, i)) < custoDe(s, i, reducao)) return [];
+  const descartes = comp.custoDescarte ? p.mao.filter((x) => x !== i) : [undefined];
+  const lista = comp.alvo ? alvos(s, comp.alvo, j, i) : [undefined];
+  // Segundo alvo (Crematório). Sem alvo válido, a carta não pode ser jogada (C5).
+  const lista2 = comp.alvo2 ? alvos(s, comp.alvo2, j, i) : [undefined];
+  if (comp.exigeDesativadas) {
+    // Ordem do Caçador (C8b): precisa de N alvos; os DROPs que o custo desativa já contam.
+    const desativadas = p.campo.filter((x) => !inst(s, x).ativo).length + (p.ativo ? 0 : 1) + p.drops.filter((d) => !d.ativo).length;
+    if (desativadas + (gratis ? 0 : custoDe(s, i, reducao)) < comp.exigeDesativadas) return [];
+  }
+  return lista.flatMap((alvo) => lista2.flatMap((alvo2) => descartes.map((descarta) => {
+    const a = { tipo: "jogar", carta: i };
+    if (alvo !== undefined) a.alvo = alvo;
+    if (alvo2 !== undefined) a.alvo2 = alvo2;
+    if (descarta !== undefined) a.descarta = descarta;
+    if (reducao) a.reducao = reducao;
+    return a;
+  })));
+}
+/** Para cartas jogadas por efeito, na hora (Torre Bélica, Sexto Sentido): o tipo precisa permitir este momento. */
+const podeJogarAgora = (s, j, i) => dadosDe(s, i).type === "Reação" || (s.fase === "principal" && s.ativo === j && !s.pilha.length);
+ganchos.formasDeJogar = (s, j, i, reducao = 0) => (podeJogarAgora(s, j, i) ? formasDeJogar(s, j, i, false, reducao) : []);
+ganchos.formasLivres = (s, j, i) => formasDeJogar(s, j, i);
+ganchos.formasGratis = (s, j, i) => formasDeJogar(s, j, i, true);
+
+function colocarNaPilha(s, j, a) {
+  const i = a.carta, c = dadosDe(s, i), comp = compDe(s, i);
+  const p = s.jogadores[j], improvisada = p.descarte.includes(i) && !a.daHabilidade, daMao = p.mao.includes(i);
+  if (!a.gratis) pagarDrops(s, j, custoDe(s, i, a.reducao), corExigida(s, i), a.pagamento);
+  if (daMao) p.reducoes = p.reducoes.filter((r) => !casaReducao(c, r)); // a redução vale para uma carta só
+  if (a.descarta !== undefined) mover(s, a.descarta, "descarte");
+  if (comp.custoVida) perderVida(s, j, comp.custoVida, j);
+  retirar(s, i);
+  empilhar(s, { tipo: "carta", ctrl: j, fonte: i, carta: i, alvo: a.alvo, alvo2: a.alvo2, improvisada, ops: comp.efeito ?? [], deAcao: c.type === "Ação" });
+  registrar(s, `${nomeJ(s, j)} joga ${c.name}.`);
+}
+
+function habilidadesUsaveis(s, j) {
+  const p = s.jogadores[j], topo = s.pilha.at(-1), saida = [];
+  const ver = (fonte, comp, podeDesativar) => (comp.habilidades ?? []).forEach((h, n) => {
+    // Rápida: qualquer turno, responde a tudo. Lenta: só no seu turno, e na pilha só responde a Ação.
+    if (!h.rapida && (s.ativo !== j || (topo && !topo.deAcao))) return;
+    if (h.custo.desativa && !podeDesativar) return;
+    if (dropsAtivos(s, j) < (h.custo.drops ?? 0)) return;
+    if (h.umaVez && p.usos[`${fonte}:${n}`]) return;
+    if (h.condicao === "causouPerda" && !p.causouPerda) return;
+    if (h.minDescarte && p.descarte.length < h.minDescarte) return; // Fenrir (C7)
+    if (h.alvo) alvos(s, h.alvo, j, fonte).forEach((alvo) => saida.push({ tipo: "habilidade", fonte, n, alvo }));
+    else saida.push({ tipo: "habilidade", fonte, n });
+  });
+  ver("AE", COMPORTAMENTO[p.alterEgo], p.ativo);
+  p.campo.forEach((i) => ver(i, compDe(s, i), inst(s, i).ativo));
+  return saida;
+}
+
+function usarHabilidade(s, j, a) {
+  const p = s.jogadores[j], comp = a.fonte === "AE" ? COMPORTAMENTO[p.alterEgo] : compDe(s, a.fonte);
+  const h = comp.habilidades[a.n];
+  if (h.custo.desativa) inst(s, a.fonte).ativo = false;
+  if (h.custo.drops) pagarDrops(s, j, h.custo.drops, null, a.pagamento);
+  p.usos[`${a.fonte}:${a.n}`] = true;
+  empilhar(s, { tipo: "habilidade", ctrl: j, fonte: a.fonte, alvo: a.alvo, ops: structuredClone(h.ops), deAcao: false });
+  registrar(s, `${nomeJ(s, j)} usa a habilidade de ${a.fonte === "AE" ? "seu Alter Ego" : dadosDe(s, a.fonte).name}.`);
+}
+
+/* ---------- Jogadas legais ---------- */
+
+export function jogadasLegais(s, j) {
+  if (s.fim) return [];
+  if (s.pendente) return s.pendente.jogador === j ? s.pendente.opcoes.map((_, opcao) => ({ tipo: "escolher", opcao })) : [];
+  if (s.prioridade !== j) return [];
+  const p = s.jogadores[j], lista = [{ tipo: "passar" }];
+  const principalLivre = s.fase === "principal" && s.ativo === j && !s.pilha.length;
+  const podeAgora = (i) => dadosDe(s, i).type === "Reação" || principalLivre;
+  for (const i of p.mao) if (podeAgora(i)) lista.push(...formasDeJogar(s, j, i));
+  for (const i of p.descarte) if (compDe(s, i).improvisar && podeAgora(i)) lista.push(...formasDeJogar(s, j, i));
+  lista.push(...habilidadesUsaveis(s, j));
+  if (principalLivre && p.ativo && (s.turno > 1 || s.cfg.primeiroTurnoAtaca)) lista.push({ tipo: "atacar" });
+  return lista;
+}
+
+const mesma = (a, b) => ["tipo", "opcao", "carta", "alvo", "alvo2", "descarta", "fonte", "n"].every((k) => a[k] === b[k]);
+
+export function aplicar(estado, j, acao) {
+  if (!jogadasLegais(estado, j).some((a) => mesma(a, acao))) throw new Error(`Jogada ilegal: ${JSON.stringify(acao)}`);
+  const s = structuredClone(estado);
+  switch (acao.tipo) {
+    case "escolher": responder(s, s.pendente.opcoes[acao.opcao]); break;
+    case "passar": s.passes++; s.prioridade = outro(j); break;
+    case "atacar": declararCombate(s); break;
+    case "jogar": colocarNaPilha(s, j, acao); darPrioridade(s, outro(j)); break;
+    case "habilidade": usarHabilidade(s, j, acao); darPrioridade(s, outro(j)); break;
+  }
+  avancar(s);
+  return s;
+}
+
+/* ---------- Escolhas pendentes ---------- */
+
+function responder(s, r) {
+  const pend = s.pendente;
+  s.pendente = null;
+  const p = s.jogadores[pend.jogador];
+  switch (pend.tipo) {
+    case "monteDrops": p.monteDrops = r.monte; preparar(s); break;
+    case "quemComeca":
+      s.ativo = r.comeca;
+      s.jogadores.forEach((q) => q.mao.push(...q.deck.splice(0, s.cfg.maoInicial)));
+      pedirMulligan(s, s.ativo);
+      break;
+    case "mulligan": {
+      r.trocar.forEach((i) => mover(s, i, "deck"));
+      p.mao.push(...p.deck.splice(0, r.trocar.length));
+      embaralhar(s, p.deck);
+      registrar(s, `${nomeJ(s, pend.jogador)} troca ${r.trocar.length} carta(s).`);
+      if (pend.jogador === s.ativo) pedirMulligan(s, outro(s.ativo)); else iniciarTurno(s);
+      break;
+    }
+    case "drops":
+      r.cores.forEach((cor) => { p.monteDrops[cor]--; p.drops.push({ cor, ativo: true }); });
+      s.fase = "principal";
+      darPrioridade(s, s.ativo);
+      break;
+    case "limiteMao": mover(s, r.carta, "descarte"); etapaFinal(s); break;
+    case "exumar":
+      s.exumar.shift();
+      if (!r.nao) { colocarNaPilha(s, pend.jogador, { ...r, gratis: true, daHabilidade: true }); darPrioridade(s, s.ativo); }
+      break;
+    case "superior": { // B2: fica a escolhida; a outra vai para o descarte
+      const sai = pend.opcoes.map((o) => o.carta).find((i) => i !== r.carta);
+      mover(s, sai, "descarte");
+      registrar(s, `${dadosDe(s, sai).name} vai para o descarte (só uma Tática - Superior com o mesmo nome).`);
+      break;
+    }
+    case "operacao": s.resolvendo.resposta = r; break;
+    case "gatilho": {
+      const g = s.gatilhos[0];
+      if (r.usar === false) s.gatilhos.shift();
+      else if (r.usar) g.aceito = true;
+      else g.alvoEscolhido = r.alvo;
+      break;
+    }
+  }
+}
+
+/* ---------- Laço principal ---------- */
+
+function checagem(s) {
+  for (const p of s.jogadores) for (const i of [...p.anexos]) if (ehDefensiva(dadosDe(s, i)) && atributo(s, i) <= 0) destruir(s, i);
+  const perdeu = s.jogadores.map((p) => p.vida <= 0 || p.semDeckNaCompra);
+  if (perdeu[0] || perdeu[1]) {
+    const vencedor = perdeu[0] && perdeu[1] ? null : perdeu[0] ? 1 : 0;
+    const k = vencedor === null ? null : s.jogadores[outro(vencedor)];
+    s.fim = { vencedor, motivo: !k ? "empate" : k.vida <= 0 ? "vida" : "deck" };
+    registrar(s, vencedor === null ? "Empate." : `${nomeJ(s, vencedor)} vence (${s.fim.motivo}).`);
+  }
+}
+
+/** Leva o próximo gatilho para a pilha. Primeiro os do jogador do turno. */
+function empilharGatilho(s) {
+  s.gatilhos.sort((a, b) => (a.ctrl === s.ativo ? 0 : 1) - (b.ctrl === s.ativo ? 0 : 1));
+  const g = s.gatilhos[0], nome = g.fonte === "AE" ? CARTAS.get(s.jogadores[g.ctrl].alterEgo).name : dadosDe(s, g.fonte).name;
+  if ((g.custoDrops || g.opcional) && !g.aceito) {
+    if (g.custoDrops && dropsAtivos(s, g.ctrl) < g.custoDrops) { s.gatilhos.shift(); return; }
+    s.pendente = { tipo: "gatilho", jogador: g.ctrl, texto: `${nome}: usar o efeito${g.custoDrops ? ` desativando ${g.custoDrops} DROPs` : ""}?`, opcoes: [{ usar: true }, { usar: false }] };
+    return;
+  }
+  if (g.alvo && g.alvoEscolhido === undefined) {
+    const lista = alvos(s, g.alvo, g.ctrl, g.fonte);
+    if (!lista.length) { s.gatilhos.shift(); return; }
+    if (lista.length > 1) {
+      s.pendente = { tipo: "gatilho", jogador: g.ctrl, texto: `${nome}: escolha o alvo`, opcoes: lista.map((alvo) => ({ alvo })) };
+      return;
+    }
+    g.alvoEscolhido = lista[0];
+  }
+  if (g.custoDrops) pagarDrops(s, g.ctrl, g.custoDrops);
+  s.gatilhos.shift();
+  empilhar(s, { tipo: "gatilho", ctrl: g.ctrl, fonte: g.fonte, alvo: g.alvoEscolhido, ops: g.ops, deAcao: g.fonte !== "AE" && dadosDe(s, g.fonte).type === "Ação" });
+  darPrioridade(s, s.ativo);
+}
+
+/**
+ * Exumar (C6): logo que a carta é descartada do topo, o dono pode jogá-la sem pagar, em qualquer turno
+ * e mesmo no meio de outro efeito. A palavra-chave não usa a pilha; a carta jogada usa e pode ser respondida.
+ */
+function oferecerExumar(s) {
+  while (s.exumar.length) {
+    const { ctrl, carta } = s.exumar[0];
+    const opcoes = s.jogadores[ctrl].descarte.includes(carta) ? formasDeJogar(s, ctrl, carta, true) : [];
+    if (opcoes.length) {
+      s.pendente = { tipo: "exumar", jogador: ctrl, texto: `Exumar: jogar ${dadosDe(s, carta).name} sem pagar o custo?`, opcoes: [{ nao: true }, ...opcoes] };
+      return true;
+    }
+    s.exumar.shift();
+  }
+  return false;
+}
+
+function resolver(s) {
+  const r = s.resolvendo;
+  if (oferecerExumar(s)) return;
+  while (r.pc < r.ops.length) {
+    const [op, ...args] = r.ops[r.pc];
+    const pede = OPERACOES[op](s, r, ...args);
+    if (pede) { s.pendente = { tipo: "operacao", ...pede }; return; }
+    r.pc++;
+    if (oferecerExumar(s)) return;
+  }
+  s.resolvendo = null;
+  if (r.tipo === "carta") {
+    const c = dadosDe(s, r.carta), p = s.jogadores[r.ctrl];
+    if (c.type === "Tática") {
+      p.campo.push(r.carta);
+      disparar(s, r.ctrl, r.carta, "aoEntrar");
+      // B2: só uma Tática - Superior com o mesmo nome sob o seu controle. Você escolhe qual fica.
+      const igual = c.subtype === "superior" && p.campo.find((i) => i !== r.carta && dadosDe(s, i).name === c.name);
+      if (igual !== undefined && igual !== false)
+        s.pendente = { tipo: "superior", jogador: r.ctrl, texto: `Só pode haver uma ${c.name} no seu campo. Qual fica?`, opcoes: [{ carta: igual }, { carta: r.carta }] };
+    }
+    else if (ehOfensiva(c) || ehDefensiva(c)) { p.anexos.push(r.carta); inst(s, r.carta).turnoAnexo = s.turno; disparar(s, r.ctrl, r.carta, "aoAnexar"); }
+    else (r.improvisada ? p.deck : p.descarte).push(r.carta);
+  }
+  if (r.mem.jogar) colocarNaPilha(s, r.ctrl, { ...r.mem.jogar, daHabilidade: true, gratis: r.mem.jogarGratis });
+  darPrioridade(s, s.ativo);
+}
+
+/** Avança sozinho até alguém precisar decidir algo ou a partida acabar. */
+function avancar(s) {
+  for (;;) {
+    if (s.fim || s.pendente) return;
+    if (s.resolvendo) { resolver(s); continue; }
+    if (s.fase === "inicio") return;
+    if (oferecerExumar(s)) return;
+    checagem(s);
+    if (s.fim) return;
+    if (s.gatilhos.length) { empilharGatilho(s); continue; }
+    if (s.combate?.etapa === "fim" && !s.pilha.length) {
+      s.combate = null;
+      s.fase = "principal";
+      darPrioridade(s, s.ativo);
+    }
+    if (s.passes < 2) return;
+    s.passes = 0;
+    if (s.pilha.length) s.resolvendo = { ...s.pilha.pop(), pc: 0, mem: {} };
+    else if (s.combate) resolverDano(s);
+    else etapaFinal(s);
+  }
+}
+
+/* ---------- O que cada jogador pode ver ---------- */
+
+export function visaoDe(s, j) {
+  const v = structuredClone(s), o = outro(j);
+  delete v.rng;
+  const ocultas = new Set([...s.jogadores[0].deck, ...s.jogadores[1].deck, ...s.jogadores[o].mao]);
+  ocultas.forEach((i) => { v.cartas[i] = { oculta: true, dono: s.cartas[i].dono }; });
+  v.jogadores.forEach((p) => { p.deck = p.deck.length; });
+  v.jogadores[o].mao = v.jogadores[o].mao.length;
+  const monte = v.jogadores[o].monteDrops;
+  v.jogadores[o].monteDrops = monte && { total: Object.values(monte).reduce((x, y) => x + y, 0) };
+  if (v.pendente?.jogador === o) v.pendente = { jogador: o, aguardando: true };
+  else v.pendente?.opcoes.forEach((x) => { if (x.carta !== undefined) v.cartas[x.carta] = structuredClone(s.cartas[x.carta]); });
+  if (v.resolvendo) delete v.resolvendo.mem;
+  return v;
+}

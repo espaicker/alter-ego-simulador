@@ -1,0 +1,24 @@
+{
+  "_leia": "Diferenças que ainda existem entre o site e as cartas impressas. O motor aplica por cima do JSON. Desde 18/12/2026 o site é a referência; aqui só sobraram palavras-chave que faltam no campo keywords. Também guarda correções de texto decididas pelo autor e ainda não levadas ao site (campo _motivo).",
+  "cartas": {
+    "ACD-0008": {
+      "keywords": [
+        "Reforçar"
+      ]
+    },
+    "TAS-0003": {
+      "keywords": [
+        "Premeditar"
+      ]
+    },
+    "ACD-0012": {
+      "keywords": [
+        "Reforçar"
+      ]
+    },
+    "REA-0009": {
+      "_motivo": "Decisão do autor em 19/12/2026 (C12): acrescentar \"exceto por Retomar\" para evitar laço entre duas cópias. Ainda não está no site.",
+      "effect": "Escolha uma carta alvo de custo 2 ou menor em seu descarte, exceto por Retomar, e jogue-a sem pagar o seu custo."
+    }
+  }
+}

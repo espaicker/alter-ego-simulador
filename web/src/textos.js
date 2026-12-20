@@ -1,0 +1,78 @@
+/** Nomes e rótulos para a tela. Nada aqui decide regra: só descreve o que o motor mandou. */
+export const FASES = {
+  inicio: "Preparação da partida", preparacao: "Fase de Ativação", compra: "Compra",
+  drops: "DROPs", principal: "Fase Principal", combate: "Combate", final: "Etapa Final",
+};
+export const CORES = { Vermelho: "#d9483b", Verde: "#3e9e57", Azul: "#3b7dd8", Amarelo: "#e2b33c", Roxo: "#8a5cc8" };
+export const MOTIVOS = { vida: "Vida chegou a zero", deck: "deck vazio na compra", empate: "empate", abandono: "o oponente caiu e não voltou a tempo", tempo: "acabou o tempo no relógio" };
+
+/**
+ * ctx = { cartas: Map(id -> dados), v: visão, eu, nome(j) }
+ */
+export const dadosInst = (ctx, i) => {
+  const k = ctx.v.cartas[i];
+  return k && !k.oculta ? ctx.cartas.get(k.id) : null;
+};
+export const nomeCarta = (ctx, i) => dadosInst(ctx, i)?.name ?? "carta escondida";
+export const aeDe = (ctx, j) => ctx.cartas.get(ctx.v.jogadores[j].alterEgo);
+
+export function fonteDoItem(ctx, item) {
+  if (item.fonte === "AE") return { nome: aeDe(ctx, item.ctrl).name, dados: aeDe(ctx, item.ctrl) };
+  return { nome: nomeCarta(ctx, item.fonte), dados: dadosInst(ctx, item.fonte) };
+}
+export function tituloItem(ctx, item) {
+  const f = fonteDoItem(ctx, item);
+  if (item.tipo === "carta") return f.nome;
+  return `${item.tipo === "habilidade" ? "Habilidade" : "Efeito"} de ${f.nome}`;
+}
+
+export function nomeAlvo(ctx, alvo) {
+  if (alvo === undefined || alvo === null) return "";
+  if (typeof alvo === "string" && alvo.startsWith("AE")) {
+    const j = Number(alvo.slice(2));
+    return `${aeDe(ctx, j).name} (${ctx.nome(j)})`;
+  }
+  if (typeof alvo === "string") {
+    const item = ctx.v.pilha.find((x) => x.id === alvo);
+    return item ? `${tituloItem(ctx, item)} na pilha` : "item da pilha";
+  }
+  return `${nomeCarta(ctx, alvo)} (${ctx.nome(ctx.v.cartas[alvo].dono)})`;
+}
+
+export function rotuloJogada(ctx, a) {
+  switch (a.tipo) {
+    case "passar": return "Passar";
+    case "atacar": return "Atacar";
+    case "habilidade": return `Usar habilidade ${a.n + 1}`;
+    case "jogar": {
+      const p = ctx.v.jogadores[ctx.eu], doDescarte = Array.isArray(p.descarte) && p.descarte.includes(a.carta) && !ctx.v.pendente; // no Exumar é "Jogar"
+      let t = `${doDescarte ? "Improvisar" : "Jogar"} ${nomeCarta(ctx, a.carta)}`;
+      if (a.alvo !== undefined) t += ` → ${nomeAlvo(ctx, a.alvo)}`;
+      if (a.alvo2 !== undefined) t += ` e ${nomeAlvo(ctx, a.alvo2)}`;
+      if (a.reducao) t += ` (custo −${a.reducao})`;
+      if (a.descarta !== undefined) t += `, descartando ${nomeCarta(ctx, a.descarta)}`;
+      return t;
+    }
+    default: return a.tipo;
+  }
+}
+
+/** Rótulo de uma opção de escolha pendente. */
+export function rotuloOpcao(ctx, tipo, o) {
+  if (tipo === "monteDrops") return Object.entries(o.monte).map(([c, q]) => `${q} ${c}`).join(" · ");
+  if (tipo === "quemComeca") return o.comeca === ctx.eu ? "Eu começo" : `${ctx.nome(o.comeca)} começa`;
+  if (tipo === "drops") return o.cores.length ? o.cores.join(" + ") : "Nenhum";
+  if (o.usar === true) return "Usar";
+  if (o.usar === false) return "Não usar";
+  if (o.nao) return "Pular";
+  if (o.parar) return "Parar aqui";
+  if (o.ae) return "Meu Alter Ego";
+  if (o.cor) return `DROP ${o.cor}`;
+  if (o.jogador !== undefined) return o.jogador === ctx.eu ? "Meu deck" : `Deck de ${ctx.nome(o.jogador)}`;
+  if (o.acao) return o.acao === "manter" ? "Manter no topo" : "Descartar";
+  if (o.tipo === "jogar") return rotuloJogada(ctx, o);
+  if (o.onde) return o.onde === "topo" ? "No topo do deck" : "No fundo do deck";
+  if (o.alvo !== undefined) return nomeAlvo(ctx, o.alvo);
+  if (o.carta !== undefined) return nomeCarta(ctx, o.carta);
+  return JSON.stringify(o);
+}

@@ -1,0 +1,14 @@
+node_modules/
+web/dist/
+
+# Partidas gravadas pela mesa: ficam só nesta máquina (o bot aprende com elas aqui).
+partidas/*.json
+
+# Configuração pessoal do Claude Code
+.claude/settings.local.json
+
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

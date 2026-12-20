@@ -1,0 +1,15 @@
+# Mesa online do Alter Ego no Render. Serviço separado do site da Forja.
+# A partida fica na memória do servidor: reiniciar ou publicar de novo encerra as salas abertas.
+# O disco do Render é apagado a cada publicação: as partidas gravadas em partidas/ se perdem
+# (baixe-as antes, ou ligue um disco persistente quando o bot for aprender com elas).
+services:
+  - type: web
+    name: alter-ego-mesa
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npx vite build web
+    startCommand: node servidor/index.js
+    healthCheckPath: /decks
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

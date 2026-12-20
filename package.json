@@ -1,0 +1,27 @@
+{
+  "name": "alter-ego-simulador",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "sim": "node sim/rodar.js",
+    "aprender": "node sim/aprender.js",
+    "cartas": "node ferramentas/atualizar-cartas.js",
+    "servidor": "node servidor/index.js",
+    "web": "vite web",
+    "mesa": "vite build web && node servidor/index.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mesa",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["servidor/index.js"],
+      "port": 3001
+    },
+    {
+      "name": "mesa-teste",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["servidor/index.js"],
+      "env": { "PORTA": "3004" },
+      "port": 3004
+    }
+  ]
+}
