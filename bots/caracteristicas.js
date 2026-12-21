@@ -16,6 +16,15 @@ function valor(v, i) {
   return Math.max(0, n + (b && (mao.length ?? mao) >= b.seMaoTem ? b.valor : 0));
 }
 
+/** Nomes de todas as operações de uma lista, inclusive as de dentro de "seFez", "seAeAtivado" etc. */
+const nomesOps = (ops) => (ops ?? []).flatMap((op) => [op[0], ...op.slice(1).filter(Array.isArray).flatMap((x) => (typeof x[0] === "string" ? nomesOps([x]) : nomesOps(x)))]);
+/**
+ * Ordem de vários efeitos ao mesmo tempo: os que preparam (ativam o Alter Ego, descartam do topo, devolvem um
+ * anexo, o que ativa a Kimera) vêm antes dos que conferem condição (Disparo Sequenciado, Iniciais Heresias).
+ */
+const PREPARAM = ["ativarAE", "reativar", "devolverAnexoSeu", "descartarTopo", "descartarTopoTodos", "descartarTopoDeJogador"];
+const CONFEREM = ["seAeAtivado", "seDescartouTopo"];
+
 /** Resumo da mesa, calculado uma vez por decisão. */
 export function lerMesa(v, eu, jogadas) {
   const p = v.jogadores[eu], r = v.jogadores[1 - eu], ae = (q) => CARTAS.get(q.alterEgo).attributes;
@@ -70,6 +79,11 @@ export function caracteristicas(m, a) {
     } else if (t === "exumar") {
       if (o.nao) por("exumar:não");
       else { const c = carta(v, o.carta); por("exumar:jogar"); por(`exumar:${c.id}`); alvejar(`jogar:${c.id}`, o.alvo); if (o.alvo2 !== undefined) alvejar(`jogar:${c.id}:alvo2`, o.alvo2); }
+    } else if (t === "ordemGatilhos") {
+      const g = v.gatilhos[o.gatilho], id = g.fonte === "AE" ? p.alterEgo : v.cartas[g.fonte].id, ops = nomesOps(g.ops);
+      por(`ordem:${id}:${g.nome}`);
+      if (ops.some((x) => PREPARAM.includes(x))) por("ordem:prepara");
+      if (ops.some((x) => CONFEREM.includes(x))) por("ordem:confere");
     } else if (t === "superior") {
       por(v.cartas[o.carta].ativo ? "superior:fica a ativa" : "superior:fica a desativada");
     } else if (t === "gatilho") {

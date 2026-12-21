@@ -62,6 +62,7 @@ export function rotuloOpcao(ctx, tipo, o) {
   if (tipo === "monteDrops") return Object.entries(o.monte).map(([c, q]) => `${q} ${c}`).join(" · ");
   if (tipo === "quemComeca") return o.comeca === ctx.eu ? "Eu começo" : `${ctx.nome(o.comeca)} começa`;
   if (tipo === "drops") return o.cores.length ? o.cores.join(" + ") : "Nenhum";
+  if (tipo === "ordemGatilhos") return o.nome; // nome do efeito (da carta ou do Alter Ego) que resolve primeiro
   if (o.usar === true) return "Usar";
   if (o.usar === false) return "Não usar";
   if (o.nao) return "Pular";

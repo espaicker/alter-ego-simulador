@@ -292,7 +292,14 @@ const mesma = (a, b) => ["tipo", "opcao", "carta", "alvo", "alvo2", "descarta", 
 
 export function aplicar(estado, j, acao) {
   if (!jogadasLegais(estado, j).some((a) => mesma(a, acao))) throw new Error(`Jogada ilegal: ${JSON.stringify(acao)}`);
-  const s = structuredClone(estado);
+  return aplicarNoLugar(structuredClone(estado), j, acao);
+}
+
+/**
+ * Como aplicar, mas muda o próprio estado recebido e não confere se a jogada é legal.
+ * Só para simulações (bots/previsor.js), com uma jogada tirada de jogadasLegais desse mesmo estado.
+ */
+export function aplicarNoLugar(s, j, acao) {
   switch (acao.tipo) {
     case "escolher": responder(s, s.pendente.opcoes[acao.opcao]); break;
     case "passar": s.passes++; s.prioridade = outro(j); break;
@@ -342,6 +349,11 @@ function responder(s, r) {
       break;
     }
     case "operacao": s.resolvendo.resposta = r; break;
+    case "ordemGatilhos": {
+      const doCtrl = s.gatilhos.filter((g) => g.ctrl === pend.jogador);
+      s.gatilhos[r.gatilho].ordem = doCtrl.filter((g) => g.ordem !== undefined).length + 1;
+      break;
+    }
     case "gatilho": {
       const g = s.gatilhos[0];
       if (r.usar === false) s.gatilhos.shift();
@@ -365,9 +377,37 @@ function checagem(s) {
   }
 }
 
+const nomeGatilho = (s, g) => (g.fonte === "AE" ? CARTAS.get(s.jogadores[g.ctrl].alterEgo).name : dadosDe(s, g.fonte).name);
+
+/**
+ * Vários gatilhos do mesmo jogador ao mesmo tempo (ex.: "Ao atacar" da Kimera e do Disparo Sequenciado):
+ * quem controla escolhe a ordem em que resolvem. A pilha é LIFO, então o que resolve primeiro entra por último.
+ */
+function pedirOrdemGatilhos(s) {
+  const ctrl = s.gatilhos[0].ctrl;
+  const doCtrl = s.gatilhos.filter((g) => g.ctrl === ctrl);
+  const soltos = doCtrl.filter((g) => g.ordem === undefined);
+  if (soltos.length >= 2) {
+    s.pendente = {
+      tipo: "ordemGatilhos", jogador: ctrl,
+      texto: "Vários efeitos ao mesmo tempo. Qual resolve primeiro?",
+      opcoes: soltos.map((g) => ({ gatilho: s.gatilhos.indexOf(g), nome: nomeGatilho(s, g), ...(g.fonte === "AE" ? { ae: true } : { carta: g.fonte }) })),
+    };
+    return true;
+  }
+  if (soltos.length === 1 && doCtrl.length > 1) {
+    soltos[0].ordem = Math.max(...doCtrl.map((g) => g.ordem ?? 0)) + 1; // o último a resolver
+    // Entra primeiro na pilha quem resolve por último.
+    const ordenados = [...doCtrl].sort((a, b) => b.ordem - a.ordem);
+    s.gatilhos = [...ordenados, ...s.gatilhos.filter((g) => g.ctrl !== ctrl)];
+  }
+  return false;
+}
+
 /** Leva o próximo gatilho para a pilha. Primeiro os do jogador do turno. */
 function empilharGatilho(s) {
   s.gatilhos.sort((a, b) => (a.ctrl === s.ativo ? 0 : 1) - (b.ctrl === s.ativo ? 0 : 1));
+  if (pedirOrdemGatilhos(s)) return;
   const g = s.gatilhos[0], nome = g.fonte === "AE" ? CARTAS.get(s.jogadores[g.ctrl].alterEgo).name : dadosDe(s, g.fonte).name;
   if ((g.custoDrops || g.opcional) && !g.aceito) {
     if (g.custoDrops && dropsAtivos(s, g.ctrl) < g.custoDrops) { s.gatilhos.shift(); return; }

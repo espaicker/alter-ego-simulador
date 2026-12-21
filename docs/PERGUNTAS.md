@@ -11,8 +11,19 @@ O provisório é o que o motor usa hoje. **Não é regra do jogo** até o autor 
 | P4 | Habilidade lenta pode ser usada no meio do seu combate, depois da declaração? | Sim |
 | P5 | Carta cancelada vai para o descarte? (fora Sinal de Alerta, que manda ao topo) | Sim |
 
-## Em aberto
-Nenhuma pergunta em aberto.
+## Em aberto: multijogador (3 ou 4 jogadores)
+O motor hoje é só de 2 jogadores. Já respondido: o atacante escolhe quem atacar, e o ideal é até 4 jogadores (B5). Falta saber:
+
+| Nº | Pergunta |
+|---|---|
+| M1 | Ordem dos turnos: em sentido horário a partir de quem começa? O dado é rolado entre todos, e quem tira o maior escolhe quem começa? |
+| M2 | Primeiro turno: só quem começa pula a compra e não ataca, ou todos fazem isso na primeira rodada? |
+| M3 | Respostas: quando alguém joga uma carta, todos os outros podem responder? Em que ordem recebem a prioridade (a partir do jogador seguinte, em sentido horário)? |
+| M4 | Combate: só o jogador atacado pode jogar Reações defensivas, ou os outros também podem ajudar ou atrapalhar? |
+| M5 | Quem chega a 0 de Vida sai da partida? A partida segue até sobrar um? O que acontece com as cartas dele em campo e com os efeitos dele que estão na pilha? |
+| M6 | Textos que dizem "o oponente" ou "rival" (ex.: Extorção, Punir, Ursa Maior): quem joga escolhe qual oponente? E "cada oponente" / "todos os jogadores" afeta todos? |
+| M7 | Existe partida em times (2 contra 2), ou só todos contra todos? |
+| M8 | Vida inicial, mulligan e quantidade de DROPs mudam com mais jogadores? |
 
 ## Respondidas pelo autor em 19/12/2026
 | Nº | Resposta | Como o motor faz |

@@ -9,6 +9,7 @@
   "scripts": {
     "test": "node --test",
     "sim": "node sim/rodar.js",
+    "relatorio": "node sim/relatorio.js",
     "aprender": "node sim/aprender.js",
     "cartas": "node ferramentas/atualizar-cartas.js",
     "servidor": "node servidor/index.js",

@@ -65,7 +65,12 @@ Cuidados:
 - Cada registro depende das regras e cartas do dia. Se algo mudar, a partida antiga pode ser pulada, com aviso.
 - O registro não guarda nome nem conta. Mesmo assim, avise os jogadores de que as partidas ensinam o bot.
 
-Falta: um bot que simule jogadas à frente, para comparar com este, e o relatório por confronto com todas as cartas.
+Feito em 19/12/2026:
+- **Bot previsor** (`bots/previsor.js`, `npm run sim -- 60 previsor inicial FENRIR BURNOUT_2`). Para cada jogada, sorteia 4 mundos possíveis (embaralha o que ele não vê) e deixa o bot de pesos jogar pelos dois lados até o fim do próximo turno do oponente. Escolhe a jogada com a melhor média. Sabe a lista do deck do oponente, não a mão nem a ordem. Leva cerca de 2 s por partida, graças a `aplicarNoLugar` (o motor sem cópia, só para simulação).
+- Contra o bot de pesos, 60 partidas por confronto: Burnout 2 × Fenrir foi de 50% para 83% a 90% de vitórias do lado do previsor; Spark 2 × Kimera 2, de 78% para 97%. Kimera × Nebula fica em cerca de 95% para Kimera com qualquer bot: ali quem decide é o deck.
+- **Relatório** (`npm run relatorio -- 20 inicial`): todos os confrontos entre os decks de teste, vitórias por deck e por carta (partidas em que foi jogada e quanto venceu quem jogou). Grava em `relatorios/`.
+
+Falta: usar o previsor como professor (gravar as escolhas dele e treinar o aprendiz com elas) e oferecer o previsor como adversário na mesa.
 
 ### 5. Partidas online: feita, falta publicar
 Situação em 19/12/2026:

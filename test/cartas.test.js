@@ -13,8 +13,8 @@ function mesa({ turno = 1, decks = [BURNOUT, SPARK] } = {}) {
 }
 const vida = (s, j) => s.jogadores[j].vida;
 const zona = (s, i) => ["deck", "mao", "descarte", "campo", "anexos"].find((z) => s.jogadores[s.cartas[i].dono][z].includes(i));
-/** Ataca e recusa o "Ao atacar" opcional do Alter Ego (Kimera, Spark), se ele perguntar. */
-const atacar = (s) => { s = agir(s, { tipo: "atacar" }); if (s.pendente?.opcoes[0]?.usar !== undefined) s = escolher(s, (o) => o.usar === false); return assentar(s); };
+/** Ataca e recusa o "Ao atacar" opcional do Alter Ego (Kimera, Spark), se ele perguntar. Com vários "Ao atacar", mantém a ordem antiga (o último anexado resolve primeiro). */
+const atacar = (s) => { s = agir(s, { tipo: "atacar" }); while (s.pendente?.tipo === "ordemGatilhos") s = escolher(s, (o, k, todas) => k === todas.length - 1); if (s.pendente?.opcoes[0]?.usar !== undefined) s = escolher(s, (o) => o.usar === false); return assentar(s); };
 const habilidade = (s, fonte, extra = {}) => assentar(agir(s, { tipo: "habilidade", fonte, n: 0, ...extra }));
 /** Passa até chegar à fase principal do próximo turno, sem pegar DROPs. */
 const proximoTurno = (s) => { s = passarDois(assentar(s)); while (s.pendente?.tipo === "drops" || s.pendente?.tipo === "limiteMao") s = escolher(s, (o) => !o.cores?.length); return assentar(s); };
@@ -273,8 +273,10 @@ test("Adentrar o Oculto e Iniciais Heresias: descartar duas do topo no turno dá
     let s = mesa({ turno: 3 });
     s.jogadores[0].descartouTopo = descartadas;
     por(s, 0, "ACO-0023", "anexos");
-    por(s, 0, "ACO-0016", "anexos"); // anexada por último: o efeito dela resolve primeiro
-    return assentar(agir(s, { tipo: "atacar" }));
+    const adentrar = por(s, 0, "ACO-0016", "anexos");
+    s = agir(s, { tipo: "atacar" });
+    s = escolher(s, (o) => o.carta === adentrar); // o atacante escolhe: Adentrar o Oculto resolve primeiro
+    return assentar(s);
   };
   assert.equal(vida(atacar(1), 1), 36 - (5 + 3 + 0 + 3 - 1));
   assert.equal(vida(atacar(0), 1), 36 - (5 + 3 + 0 - 1));

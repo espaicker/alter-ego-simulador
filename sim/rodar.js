@@ -1,12 +1,13 @@
 /**
  * npm run sim -- [partidas] [botDoJ1] [botDoJ2] [deckDoJ1] [deckDoJ2]
- *   bots: aleatorio, inicial, aprendiz      decks: os nomes de sim/decks.js (BURNOUT, SPARK, KIMERA...)
+ *   bots: aleatorio, inicial, aprendiz, previsor (simula jogadas à frente; mais lento)      decks: os nomes de sim/decks.js (BURNOUT, SPARK, KIMERA...)
  */
 import { criarPartida, jogadasLegais, aplicar } from "../engine/jogo.js";
 import { novoRegistro, anotar, encerrar } from "../engine/registro.js";
 import { criarAleatorio } from "../bots/aleatorio.js";
 import { criarAprendiz, carregarPesos } from "../bots/aprendiz.js";
 import { PESOS_INICIAIS } from "../bots/pesos-iniciais.js";
+import { criarPrevisor } from "../bots/previsor.js";
 import * as DECKS from "./decks.js";
 
 /**
@@ -32,9 +33,21 @@ export function jogar(decks, semente, bots, aCada, pessoas = [false, false], { m
   return { s, acoes: registro.acoes, registro: encerrar(registro, s) };
 }
 
+/** Bots que o simulador conhece, pelo nome. k é a semente do bot. */
+export const BOTS = {
+  aleatorio: (k) => criarAleatorio(k),
+  inicial: (k) => criarAprendiz(PESOS_INICIAIS, { semente: k }),
+  aprendiz: (k) => criarAprendiz(carregarPesos(), { semente: k }),
+  previsor: (k) => criarPrevisor({ semente: k }),
+};
+
 if (process.argv[1]?.endsWith("rodar.js")) {
   const n = Number(process.argv[2] ?? 200), nomes = [process.argv[3] ?? "aprendiz", process.argv[4] ?? "aprendiz"];
-  const cria = (nome, k) => ({ aleatorio: () => criarAleatorio(k), inicial: () => criarAprendiz(PESOS_INICIAIS, { semente: k }), aprendiz: () => criarAprendiz(carregarPesos(), { semente: k }) })[nome]();
+  const cria = (nome, k) => {
+    const f = BOTS[nome];
+    if (!f) throw new Error(`Bot desconhecido: ${nome}. Há: ${Object.keys(BOTS).join(", ")}`);
+    return f(k);
+  };
   const chaves = [process.argv[5] ?? "BURNOUT", process.argv[6] ?? "SPARK"];
   const decks = chaves.map((k) => { if (!DECKS[k]) throw new Error(`Deck desconhecido: ${k}. Há: ${Object.keys(DECKS).join(", ")}`); return DECKS[k]; });
   const v = [0, 0, 0], motivos = {}, turnos = []; let comecou = 0, interrompidas = 0;

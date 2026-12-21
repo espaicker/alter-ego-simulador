@@ -54,6 +54,7 @@ O que não está aqui não está definido: veja `PERGUNTAS.md`.
 - Uma carta de anexar pode ser cancelada antes de anexar. Se a carta que cancela permitir, dá para cancelar a própria carta.
 - Auxiliares e especiais seguem a velocidade do seu tipo.
 - Efeitos disparados também entram na pilha e podem ser respondidos.
+- Vários efeitos do mesmo jogador disparados ao mesmo tempo (ex.: "Ao atacar" da Kimera e do Disparo Sequenciado): quem os controla escolhe a ordem em que resolvem. Os do jogador do turno entram na pilha antes dos do oponente. (Correção de 21/12/2026; antes, o último anexado resolvia primeiro.)
 - Silêncio anula apenas habilidade de Alter Ego que está na pilha. Não desliga o Alter Ego.
 
 | Gatilho | Quando entra na pilha |

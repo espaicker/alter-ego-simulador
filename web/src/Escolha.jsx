@@ -53,6 +53,7 @@ export function Escolha({ ctx, pendente, enviar, onFoco }) {
 }
 
 function rotuloCurto(ctx, tipo, o) {
+  if (tipo === "ordemGatilhos") return o.nome;
   if (o.onde) return o.onde === "topo" ? "Topo" : "Fundo";
   if (o.acao) return o.acao === "manter" ? "Manter" : "Descartar";
   if (o.tipo === "jogar") return o.alvo !== undefined ? `Jogar → ${rotuloOpcao(ctx, tipo, { alvo: o.alvo })}` : "Jogar";

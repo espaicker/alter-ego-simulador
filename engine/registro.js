@@ -7,16 +7,28 @@
  */
 import { criarPartida, jogadasLegais, aplicar } from "./jogo.js";
 
-export const novoRegistro = (decks, semente, pessoas) => ({ versao: 1, decks, semente, pessoas, acoes: [], vencedor: undefined });
+/**
+ * Versão do registro. Sobe quando uma mudança no motor faz partidas antigas não se repetirem igual.
+ *   1: até 19/12/2026.
+ *   2: a partir de 21/12/2026, vários gatilhos ao mesmo tempo pedem a ordem (pendente "ordemGatilhos").
+ */
+export const VERSAO_REGISTRO = 2;
+
+export const novoRegistro = (decks, semente, pessoas) => ({ versao: VERSAO_REGISTRO, decks, semente, pessoas, acoes: [], vencedor: undefined });
 export const anotar = (r, j, acao) => { r.acoes.push([j, acao]); };
 export const encerrar = (r, s) => { r.vencedor = s.fim.vencedor; r.motivo = s.fim.motivo; return r; };
 
 /** Refaz a partida e chama `aoDecidir` antes de cada jogada. Lança erro se as regras mudaram desde então. */
 export function repetir(r, aoDecidir) {
+  if (r.antiga) throw new Error(`Partida de versão antiga: ${r.antiga}`);
   let s = criarPartida(r.decks, r.semente);
-  for (const [j, a] of r.acoes) {
+  for (const [n, [j, a]] of r.acoes.entries()) {
     aoDecidir?.(s, j, jogadasLegais(s, j), a);
-    s = aplicar(s, j, a);
+    try { s = aplicar(s, j, a); }
+    catch (e) {
+      if ((r.versao ?? 1) < VERSAO_REGISTRO) throw new Error(`Partida de versão antiga (${r.versao ?? 1}; a atual é ${VERSAO_REGISTRO}): não se repete igual a partir da jogada ${n + 1}.`);
+      throw e;
+    }
   }
   // Abandono e tempo encerram pela mesa, não pelas regras: a repetição para antes do fim.
   const pelaMesa = r.motivo === "abandono" || r.motivo === "tempo";
