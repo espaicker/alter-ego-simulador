@@ -6,17 +6,16 @@
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { repetir } from "../engine/registro.js";
+import { mesma } from "../engine/jogo.js";
 import { carregarPesos, descrever, pontuar, probabilidades, ARQUIVO_PESOS } from "../bots/aprendiz.js";
 import { PESOS_INICIAIS } from "../bots/pesos-iniciais.js";
-
-const chave = (a) => JSON.stringify([a.tipo, a.opcao, a.carta, a.alvo, a.descarta, a.fonte, a.n]);
 
 /** Transforma um registro em decisões: opções descritas, a escolhida e o quanto vale a lição. */
 export function extrairDecisoes(r) {
   const lista = [];
   repetir(r, (s, j, jogadas, a) => {
     if (!r.pessoas[j] || jogadas.length < 2) return;
-    const k = jogadas.findIndex((x) => chave(x) === chave(a));
+    const k = jogadas.findIndex((x) => mesma(x, a));
     lista.push({ opcoes: descrever(s, j, jogadas), escolhida: k, valor: r.vencedor === j ? 1 : 0.3 });
   });
   return lista;

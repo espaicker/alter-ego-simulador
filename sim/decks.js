@@ -42,3 +42,4 @@ export const KIMERA_2 = monta("AE-0004", { Amarelo: 6, Azul: 4 },
   ["ACA-0006", "TAS-0005", "TAS-0008", "ACE-0003"],
   ["ACD-0013", "ACD-0018", "ACD-0017", "ACO-0015", "ACD-0005", "ACO-0018"],
   { nome: "Kimera (Reativar)" });
+export * from "./decks-iniciais.js";

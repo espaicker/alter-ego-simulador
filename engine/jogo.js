@@ -12,10 +12,10 @@ import { OPERACOES, ganchos } from "./operacoes.js";
 import { validateDeck } from "../referencia/deckRules.js";
 import {
   outro, inst, dadosDe, compDe, registrar, nomeJ, ehDefensiva, ehOfensiva, atributo, dropsAtivos,
-  pagarDrops, disparar, empilhar, perderVida, comprar, retirar, mover, destruir, alvos,
+  pagarDrops, disparar, empilhar, perderVida, comprar, retirar, mover, destruir, alvos, formasDePagar,
 } from "./nucleo.js";
 
-export { atributo } from "./nucleo.js";
+export { atributo, textoPagamento } from "./nucleo.js";
 
 /* ---------- Início ---------- */
 
@@ -177,10 +177,21 @@ function resolverDano(s) {
   resto = Math.max(0, resto - CARTAS.get(q.alterEgo).attributes.defesa);
   q.vida -= resto;
   registrar(s, `Combate: ataque ${ataque}, ${resto} de dano em ${nomeJ(s, d)} (${q.vida}).`);
-  for (const i of desanexam) { mover(s, i, "descarte"); disparar(s, j, i, "aoFimCombate"); }
+  // Limpeza: os efeitos "no final do ataque" entram na pilha com a carta ainda anexada.
+  // Depois que resolvem, as ofensivas desanexam. Ninguém responde ao dano nem à limpeza,
+  // e as cartas que vão desanexar não podem ser alvo nesse meio-tempo (não dá para devolvê-las à mão).
+  s.combate.saindo = desanexam;
+  for (const i of desanexam) disparar(s, j, i, "aoFimCombate");
   p.danoBaseExtra = 0;
-  s.combate.etapa = "fim";
+  s.combate.etapa = "limpeza";
   darPrioridade(s, j);
+}
+
+function desanexarFimDoAtaque(s) {
+  const p = s.jogadores[s.combate.atacante];
+  for (const i of s.combate.saindo) if (p.anexos.includes(i)) mover(s, i, "descarte");
+  s.combate.saindo = [];
+  s.combate.etapa = "fim";
 }
 
 /* ---------- Jogar cartas e usar habilidades ---------- */
@@ -217,14 +228,17 @@ function formasDeJogar(s, j, i, gratis = false, reducao = 0) {
     const desativadas = p.campo.filter((x) => !inst(s, x).ativo).length + (p.ativo ? 0 : 1) + p.drops.filter((d) => !d.ativo).length;
     if (desativadas + (gratis ? 0 : custoDe(s, i, reducao)) < comp.exigeDesativadas) return [];
   }
-  return lista.flatMap((alvo) => lista2.flatMap((alvo2) => descartes.map((descarta) => {
+  // Transpor: o custo sai de DROPs de qualquer cor, e o jogador escolhe quais.
+  const pagamentos = !gratis && corExigida(s, i) === null ? formasDePagar(s, j, custoDe(s, i, reducao)) : [undefined];
+  return lista.flatMap((alvo) => lista2.flatMap((alvo2) => descartes.flatMap((descarta) => pagamentos.map((pagamento) => {
     const a = { tipo: "jogar", carta: i };
     if (alvo !== undefined) a.alvo = alvo;
     if (alvo2 !== undefined) a.alvo2 = alvo2;
     if (descarta !== undefined) a.descarta = descarta;
     if (reducao) a.reducao = reducao;
+    if (pagamento) a.pagamento = pagamento;
     return a;
-  })));
+  }))));
 }
 /** Para cartas jogadas por efeito, na hora (Torre Bélica, Sexto Sentido): o tipo precisa permitir este momento. */
 const podeJogarAgora = (s, j, i) => dadosDe(s, i).type === "Reação" || (s.fase === "principal" && s.ativo === j && !s.pilha.length);
@@ -254,8 +268,15 @@ function habilidadesUsaveis(s, j) {
     if (h.umaVez && p.usos[`${fonte}:${n}`]) return;
     if (h.condicao === "causouPerda" && !p.causouPerda) return;
     if (h.minDescarte && p.descarte.length < h.minDescarte) return; // Fenrir (C7)
-    if (h.alvo) alvos(s, h.alvo, j, fonte).forEach((alvo) => saida.push({ tipo: "habilidade", fonte, n, alvo }));
-    else saida.push({ tipo: "habilidade", fonte, n });
+    // Habilidades de Alter Ego e de Tática pagam com DROPs de qualquer cor; o jogador escolhe quais.
+    const pagamentos = formasDePagar(s, j, h.custo.drops ?? 0);
+    const comAlvo = h.alvo ? alvos(s, h.alvo, j, fonte) : [undefined];
+    for (const alvo of comAlvo) for (const pagamento of pagamentos) {
+      const a = { tipo: "habilidade", fonte, n };
+      if (alvo !== undefined) a.alvo = alvo;
+      if (pagamento) a.pagamento = pagamento;
+      saida.push(a);
+    }
   });
   ver("AE", COMPORTAMENTO[p.alterEgo], p.ativo);
   p.campo.forEach((i) => ver(i, compDe(s, i), inst(s, i).ativo));
@@ -288,7 +309,10 @@ export function jogadasLegais(s, j) {
   return lista;
 }
 
-const mesma = (a, b) => ["tipo", "opcao", "carta", "alvo", "alvo2", "descarta", "fonte", "n"].every((k) => a[k] === b[k]);
+const chavePagamento = (p) => Object.entries(p).filter(([, q]) => q).sort().map(([c, q]) => `${c}${q}`).join();
+/** Mesma jogada. Uma jogada sem `pagamento` vale como qualquer pagamento (o motor escolhe as cores). */
+export const mesma = (a, b) => ["tipo", "opcao", "carta", "alvo", "alvo2", "descarta", "fonte", "n"].every((k) => a[k] === b[k])
+  && (!b.pagamento || (a.pagamento && chavePagamento(a.pagamento) === chavePagamento(b.pagamento)));
 
 export function aplicar(estado, j, acao) {
   if (!jogadasLegais(estado, j).some((a) => mesma(a, acao))) throw new Error(`Jogada ilegal: ${JSON.stringify(acao)}`);
@@ -339,8 +363,19 @@ function responder(s, r) {
       break;
     case "limiteMao": mover(s, r.carta, "descarte"); etapaFinal(s); break;
     case "exumar":
-      s.exumar.shift();
-      if (!r.nao) { colocarNaPilha(s, pend.jogador, { ...r, gratis: true, daHabilidade: true }); darPrioridade(s, s.ativo); }
+      if (r.nao) { s.exumar = s.exumar.filter((e) => e.ctrl !== pend.jogador); break; } // recusa as que sobraram
+      s.exumar = s.exumar.filter((e) => e.carta !== r.carta);
+      // A carta exumada resolve antes do resto do efeito que a descartou (Garganta do Diabo, Ursa Maior):
+      // o efeito volta para a pilha, por baixo dela, e depois continua de onde parou.
+      if (s.resolvendo) {
+        // Depois de resolver, a exumada volta ao descarte como objeto novo: não é mais "uma das descartadas" (Burnout).
+        const { mem } = s.resolvendo;
+        if (mem.descartadas) mem.descartadas = mem.descartadas.filter((i) => i !== r.carta);
+        s.pilha.push({ ...s.resolvendo, suspensa: true });
+        s.resolvendo = null;
+      }
+      colocarNaPilha(s, pend.jogador, { ...r, gratis: true, daHabilidade: true });
+      darPrioridade(s, s.ativo);
       break;
     case "superior": { // B2: fica a escolhida; a outra vai para o descarte
       const sai = pend.opcoes.map((o) => o.carta).find((i) => i !== r.carta);
@@ -357,7 +392,7 @@ function responder(s, r) {
     case "gatilho": {
       const g = s.gatilhos[0];
       if (r.usar === false) s.gatilhos.shift();
-      else if (r.usar) g.aceito = true;
+      else if (r.usar) { g.aceito = true; if (r.pagamento) g.pagamento = r.pagamento; }
       else g.alvoEscolhido = r.alvo;
       break;
     }
@@ -411,7 +446,8 @@ function empilharGatilho(s) {
   const g = s.gatilhos[0], nome = g.fonte === "AE" ? CARTAS.get(s.jogadores[g.ctrl].alterEgo).name : dadosDe(s, g.fonte).name;
   if ((g.custoDrops || g.opcional) && !g.aceito) {
     if (g.custoDrops && dropsAtivos(s, g.ctrl) < g.custoDrops) { s.gatilhos.shift(); return; }
-    s.pendente = { tipo: "gatilho", jogador: g.ctrl, texto: `${nome}: usar o efeito${g.custoDrops ? ` desativando ${g.custoDrops} DROPs` : ""}?`, opcoes: [{ usar: true }, { usar: false }] };
+    const usos = formasDePagar(s, g.ctrl, g.custoDrops ?? 0).map((pagamento) => (pagamento ? { usar: true, pagamento } : { usar: true }));
+    s.pendente = { tipo: "gatilho", jogador: g.ctrl, texto: `${nome}: usar o efeito${g.custoDrops ? ` desativando ${g.custoDrops} DROPs` : ""}?`, opcoes: [...usos, { usar: false }] };
     return;
   }
   if (g.alvo && g.alvoEscolhido === undefined) {
@@ -423,7 +459,7 @@ function empilharGatilho(s) {
     }
     g.alvoEscolhido = lista[0];
   }
-  if (g.custoDrops) pagarDrops(s, g.ctrl, g.custoDrops);
+  if (g.custoDrops) pagarDrops(s, g.ctrl, g.custoDrops, null, g.pagamento);
   s.gatilhos.shift();
   empilhar(s, { tipo: "gatilho", ctrl: g.ctrl, fonte: g.fonte, alvo: g.alvoEscolhido, ops: g.ops, deAcao: g.fonte !== "AE" && dadosDe(s, g.fonte).type === "Ação" });
   darPrioridade(s, s.ativo);
@@ -435,13 +471,19 @@ function empilharGatilho(s) {
  */
 function oferecerExumar(s) {
   while (s.exumar.length) {
-    const { ctrl, carta } = s.exumar[0];
-    const opcoes = s.jogadores[ctrl].descarte.includes(carta) ? formasDeJogar(s, ctrl, carta, true) : [];
-    if (opcoes.length) {
-      s.pendente = { tipo: "exumar", jogador: ctrl, texto: `Exumar: jogar ${dadosDe(s, carta).name} sem pagar o custo?`, opcoes: [{ nao: true }, ...opcoes] };
+    const { ctrl } = s.exumar[0];
+    // Todas as cartas com Exumar do mesmo jogador, descartadas juntas: ele escolhe a ordem em que entram na pilha.
+    const formas = s.exumar.filter((e) => e.ctrl === ctrl)
+      .map((e) => ({ e, opcoes: s.jogadores[ctrl].descarte.includes(e.carta) ? formasDeJogar(s, ctrl, e.carta, true) : [] }));
+    s.exumar = s.exumar.filter((e) => e.ctrl !== ctrl || formas.some((f) => f.e === e && f.opcoes.length));
+    const validas = formas.filter((f) => f.opcoes.length);
+    if (validas.length) {
+      const texto = validas.length === 1
+        ? `Exumar: jogar ${dadosDe(s, validas[0].e.carta).name} sem pagar o custo?`
+        : "Exumar: escolha a carta que entra na pilha agora (a última a entrar resolve primeiro), ou nenhuma";
+      s.pendente = { tipo: "exumar", jogador: ctrl, texto, opcoes: [{ nao: true }, ...validas.flatMap((f) => f.opcoes)] };
       return true;
     }
-    s.exumar.shift();
   }
   return false;
 }
@@ -484,6 +526,7 @@ function avancar(s) {
     checagem(s);
     if (s.fim) return;
     if (s.gatilhos.length) { empilharGatilho(s); continue; }
+    if (s.combate?.etapa === "limpeza" && !s.pilha.length) { desanexarFimDoAtaque(s); continue; }
     if (s.combate?.etapa === "fim" && !s.pilha.length) {
       s.combate = null;
       s.fase = "principal";
@@ -491,7 +534,11 @@ function avancar(s) {
     }
     if (s.passes < 2) return;
     s.passes = 0;
-    if (s.pilha.length) s.resolvendo = { ...s.pilha.pop(), pc: 0, mem: {} };
+    if (s.pilha.length) {
+      const item = s.pilha.pop();
+      // Item interrompido por um Exumar: retoma de onde parou.
+      s.resolvendo = item.suspensa ? { ...item, suspensa: false } : { ...item, pc: 0, mem: {} };
+    }
     else if (s.combate) resolverDano(s);
     else etapaFinal(s);
   }
@@ -511,5 +558,6 @@ export function visaoDe(s, j) {
   if (v.pendente?.jogador === o) v.pendente = { jogador: o, aguardando: true };
   else v.pendente?.opcoes.forEach((x) => { if (x.carta !== undefined) v.cartas[x.carta] = structuredClone(s.cartas[x.carta]); });
   if (v.resolvendo) delete v.resolvendo.mem;
+  v.pilha.forEach((x) => { delete x.mem; }); // efeito interrompido por Exumar
   return v;
 }

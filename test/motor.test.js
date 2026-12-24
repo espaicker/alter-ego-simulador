@@ -69,8 +69,9 @@ test("REGRAS exemplo 1: Spark + Feixe Rápido contra Burnout + Arame Farpado", (
   s = assentar(s);
   assert.equal(s.jogadores[1].vida, 35, "4 de ataque, 1 absorvido");
   assert.ok(s.jogadores[1].descarte.includes(arame));
-  assert.ok(s.jogadores[0].descarte.includes(feixe));
+  assert.ok(s.jogadores[0].anexos.includes(feixe), "só desanexa depois que os efeitos do fim do combate resolvem");
   s = assentar(escolher(s, (o) => o.alvo === "AE0"));
+  assert.ok(s.jogadores[0].descarte.includes(feixe));
   assert.equal(s.jogadores[0].vida, 34, "Arame Farpado tira 2");
   assert.equal(s.fase, "principal");
   assert.ok(!jogadasLegais(s, 0).some((a) => a.tipo === "atacar"), "Alter Ego desativado não ataca");
@@ -137,13 +138,16 @@ test("habilidade lenta: só no próprio turno; com pilha, só responde a Ação"
   let s = partida({ turno: 2 });
   darDrops(s, 0, "Vermelho", 1); darDrops(s, 1, "Vermelho", 2);
   const bola = por(s, 1, "ACE-0001", "mao"), ign = por(s, 0, "REE-0001", "mao");
-  const usa = (x, j) => jogadasLegais(x, j).some((a) => a.tipo === "habilidade");
+  // Hostilidade Superior: habilidade lenta de Tática. (A primeira do Burnout ficou rápida em 24/12.)
+  const tatica = porQualquer(s, 1, "TAS-0001", "campo");
+  const usa = (x, j) => jogadasLegais(x, j).some((a) => a.tipo === "habilidade" && a.fonte === tatica);
   assert.ok(usa(s, 1));
   let r = passar(agir(s, { tipo: "jogar", carta: bola, alvo: "AE0" }));
   assert.ok(usa(r, 1), "responde à própria Ação");
   r = agir(passar(s), { tipo: "jogar", carta: ign, alvo: "AE1" });
   assert.ok(!usa(r, 1), "não responde a Reação");
-  assert.ok(!usa(passar(partida({ turno: 3 })), 1), "não usa no turno do oponente");
+  const t3 = partida({ turno: 3 }); porQualquer(t3, 1, "TAS-0001", "campo");
+  assert.ok(!jogadasLegais(passar(t3), 1).some((a) => a.tipo === "habilidade" && a.fonte !== "AE"), "não usa no turno do oponente");
 });
 
 test("custo exige a cor; Transpor aceita qualquer uma", () => {
@@ -232,7 +236,7 @@ test("Sobrecarga ganha 4 com cinco ou mais cartas na mão", () => {
 
 test("Burnout: primeira habilidade uma vez por turno; a segunda exige ter causado perda", () => {
   let s = partida({ turno: 2 });
-  const habs = (x) => jogadasLegais(x, 1).filter((a) => a.tipo === "habilidade").map((a) => a.n);
+  const habs = (x) => [...new Set(jogadasLegais(x, 1).filter((a) => a.tipo === "habilidade").map((a) => a.n))]; // sem repetir os jeitos de pagar
   assert.deepEqual(habs(s), [0]);
   s = assentar(agir(s, { tipo: "habilidade", fonte: "AE", n: 0 }));
   assert.equal(s.jogadores[0].vida, 35);
@@ -314,10 +318,10 @@ test("habilidade rápida vale no turno do oponente e responde a Reação", () =>
   let s = partida({ turno: 3 });
   darDrops(s, 0, "Vermelho", 1);
   s = agir(s, { tipo: "jogar", carta: por(s, 0, "REE-0001", "mao"), alvo: "AE1" });
-  const h = COMPORTAMENTO["AE-0001"].habilidades[0], usa = () => jogadasLegais(s, 1).some((a) => a.tipo === "habilidade");
-  assert.ok(!usa());
-  h.rapida = true;
-  try { assert.ok(usa()); } finally { delete h.rapida; }
+  // Burnout: "Uma vez durante o turno" é rápida (autor, 24/12/2026). A segunda ("durante o seu turno") não.
+  const habs = jogadasLegais(s, 1).filter((a) => a.tipo === "habilidade");
+  assert.ok(habs.length && habs.every((a) => a.fonte === "AE" && a.n === 0));
+  assert.equal(COMPORTAMENTO["AE-0001"].habilidades[1].rapida, undefined);
 });
 
 test("sem monte de DROPs no deck, cada jogador escolhe 10 entre 20 antes do dado", () => {

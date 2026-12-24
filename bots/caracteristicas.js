@@ -25,6 +25,21 @@ const nomesOps = (ops) => (ops ?? []).flatMap((op) => [op[0], ...op.slice(1).fil
 const PREPARAM = ["ativarAE", "reativar", "devolverAnexoSeu", "descartarTopo", "descartarTopoTodos", "descartarTopoDeJogador"];
 const CONFEREM = ["seAeAtivado", "seDescartouTopo"];
 
+/**
+ * Quantas cartas da mão dava para pagar antes e deixam de dar depois deste pagamento.
+ * Serve para o bot escolher as cores de uma habilidade ou de um Transpor sem travar as próprias cartas.
+ */
+function travadasPeloPagamento(v, p, pag) {
+  const antes = {};
+  p.drops.forEach((d) => { if (d.ativo) antes[d.cor] = (antes[d.cor] ?? 0) + 1; });
+  const depois = { ...antes };
+  for (const [c, q] of Object.entries(pag)) depois[c] = (depois[c] ?? 0) - q;
+  return p.mao.filter((i) => {
+    const c = carta(v, i), cor = c.colors[0];
+    return c.cost <= (antes[cor] ?? 0) && c.cost > (depois[cor] ?? 0);
+  }).length;
+}
+
 /** Resumo da mesa, calculado uma vez por decisão. */
 export function lerMesa(v, eu, jogadas) {
   const p = v.jogadores[eu], r = v.jogadores[1 - eu], ae = (q) => CARTAS.get(q.alterEgo).attributes;
@@ -40,6 +55,8 @@ export function lerMesa(v, eu, jogadas) {
 
 export function caracteristicas(m, a) {
   const { v, eu, p, r } = m, f = {}, por = (k, x = 1) => { f[k] = (f[k] ?? 0) + x; };
+  const pag = a.pagamento ?? (a.tipo === "escolher" ? v.pendente?.opcoes[a.opcao]?.pagamento : undefined);
+  if (pag && Array.isArray(p.mao)) por("pagar:trava carta da mão", travadasPeloPagamento(v, p, pag));
   const alvejar = (nome, alvo) => { if (alvo !== undefined) { const d = dono(v, alvo, eu); por(`alvo:${d}`); por(`${nome}:${d}`); } };
   if (a.tipo === "passar") {
     por("passar");

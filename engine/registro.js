@@ -11,8 +11,10 @@ import { criarPartida, jogadasLegais, aplicar } from "./jogo.js";
  * Versão do registro. Sobe quando uma mudança no motor faz partidas antigas não se repetirem igual.
  *   1: até 19/12/2026.
  *   2: a partir de 21/12/2026, vários gatilhos ao mesmo tempo pedem a ordem (pendente "ordemGatilhos").
+ *   3: a partir de 24/12/2026, limpeza do combate e Exumar no meio de um efeito (ordem e pilha diferentes).
+ *   4: depois das respostas de 24/12/2026: as jogadas trazem as cores do pagamento, e as habilidades "uma vez no turno" são rápidas.
  */
-export const VERSAO_REGISTRO = 2;
+export const VERSAO_REGISTRO = 4;
 
 export const novoRegistro = (decks, semente, pessoas) => ({ versao: VERSAO_REGISTRO, decks, semente, pessoas, acoes: [], vencedor: undefined });
 export const anotar = (r, j, acao) => { r.acoes.push([j, acao]); };

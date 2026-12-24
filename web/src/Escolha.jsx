@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Carta } from "./Carta.jsx";
-import { CORES, dadosInst, rotuloOpcao } from "./textos.js";
+import { CORES, dadosInst, rotuloOpcao, textoPagamento } from "./textos.js";
 
 /**
  * Painel das escolhas pendentes. Só mostra as opções que o motor mandou;
@@ -56,7 +56,10 @@ function rotuloCurto(ctx, tipo, o) {
   if (tipo === "ordemGatilhos") return o.nome;
   if (o.onde) return o.onde === "topo" ? "Topo" : "Fundo";
   if (o.acao) return o.acao === "manter" ? "Manter" : "Descartar";
-  if (o.tipo === "jogar") return o.alvo !== undefined ? `Jogar → ${rotuloOpcao(ctx, tipo, { alvo: o.alvo })}` : "Jogar";
+  if (o.tipo === "jogar") {
+    const alvos = [o.alvo, o.alvo2].filter((x) => x !== undefined).map((alvo) => rotuloOpcao(ctx, tipo, { alvo }));
+    return `Jogar${alvos.length ? ` → ${alvos.join(" e ")}` : ""}${o.pagamento ? `, ${textoPagamento(o.pagamento)}` : ""}`;
+  }
   return "Escolher";
 }
 

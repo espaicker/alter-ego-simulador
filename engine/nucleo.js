@@ -21,13 +21,48 @@ export function atributo(s, i) {
 export function dropsAtivos(s, j, cor) {
   return s.jogadores[j].drops.filter((d) => d.ativo && (!cor || d.cor === cor)).length;
 }
-/** Desativa n DROPs. `pagamento` ({ cor: n }) deixa o jogador escolher as cores. */
+/**
+ * Jeitos de pagar n DROPs de qualquer cor (habilidades de Alter Ego e de Tática, Transpor, gatilhos com custo).
+ * Devolve uma lista de { cor: quantidade }. Com um jeito só (uma cor ativa, ou custo 0), devolve [undefined]:
+ * não há o que escolher.
+ */
+export function formasDePagar(s, j, n) {
+  if (!n) return [undefined];
+  const ativos = {};
+  for (const d of s.jogadores[j].drops) if (d.ativo) ativos[d.cor] = (ativos[d.cor] ?? 0) + 1;
+  const cores = Object.keys(ativos).sort(), saida = [];
+  const gerar = (k, resto, atual) => {
+    if (k === cores.length) { if (!resto) saida.push({ ...atual }); return; }
+    for (let q = Math.min(resto, ativos[cores[k]]); q >= 0; q--) gerar(k + 1, resto - q, q ? { ...atual, [cores[k]]: q } : atual);
+  };
+  gerar(0, n, {});
+  return saida.length > 1 ? saida : [undefined];
+}
+/** Texto curto de um pagamento: "1 Roxo + 1 Amarelo". */
+export const textoPagamento = (pag) => Object.entries(pag).map(([c, q]) => `${q} ${c}`).join(" + ");
+
+/**
+ * Desativa n DROPs. `pagamento` ({ cor: n }) é a escolha do jogador. Sem cor e sem escolha,
+ * paga com a cor que tem mais DROPs ativos, um de cada vez, para não gastar a cor que está acabando.
+ */
 export function pagarDrops(s, j, n, cor, pagamento) {
   if (pagamento && !cor) {
     const soma = Object.values(pagamento).reduce((a, b) => a + b, 0);
     if (soma !== n) throw new Error("Pagamento não bate com o custo.");
     for (const [c, q] of Object.entries(pagamento)) if (q) pagarDrops(s, j, q, c);
     return;
+  }
+  if (!cor && n) {
+    const ativos = s.jogadores[j].drops.filter((d) => d.ativo);
+    if (ativos.length < n) throw new Error("DROPs ativos insuficientes.");
+    const conta = {};
+    for (const d of ativos) conta[d.cor] = (conta[d.cor] ?? 0) + 1;
+    const pag = {};
+    for (let k = 0; k < n; k++) {
+      const c = Object.keys(conta).sort((a, b) => conta[b] - conta[a])[0];
+      conta[c]--; pag[c] = (pag[c] ?? 0) + 1;
+    }
+    return pagarDrops(s, j, n, null, pag);
   }
   const lista = s.jogadores[j].drops.filter((d) => d.ativo && (!cor || d.cor === cor));
   if (lista.length < n) throw new Error("DROPs ativos insuficientes.");
@@ -175,7 +210,15 @@ export function filtrar(s, f, j, fonte) {
 }
 
 /** Alvos possíveis. Alter Ego ou jogador = "AE0"/"AE1"; item da pilha = "P0", "P1"...; carta = número da instância. */
+/**
+ * Alvos válidos. Nunca valem: um efeito da pilha que está no meio da resolução (interrompido por Exumar)
+ * nem as cartas que vão desanexar na limpeza do combate.
+ */
 export function alvos(s, tipo, j, fonte) {
+  const bloqueados = new Set([...(s.combate?.saindo ?? []), ...s.pilha.filter((x) => x.suspensa).map((x) => x.id)]);
+  return alvosBrutos(s, tipo, j, fonte).filter((a) => !bloqueados.has(a));
+}
+function alvosBrutos(s, tipo, j, fonte) {
   if (typeof tipo === "object") return filtrar(s, tipo, j, fonte);
   const anexos = (q, f) => s.jogadores[q].anexos.filter((i) => f(dadosDe(s, i)));
   const todos = (f) => [...anexos(0, f), ...anexos(1, f)];

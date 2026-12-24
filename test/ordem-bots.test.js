@@ -31,7 +31,7 @@ test("registro: partida de versão antiga que não se repete é recusada com avi
   assert.equal(novoRegistro([KIMERA, SPARK], 1, [true, true]).versao, VERSAO_REGISTRO);
   // Uma jogada que o motor de agora recusa, gravada na versão 1.
   const velho = { versao: 1, decks: [KIMERA, SPARK], semente: 1, pessoas: [true, true], acoes: [[0, { tipo: "atacar" }]], vencedor: undefined };
-  assert.throws(() => repetir(velho), /versão antiga \(1; a atual é 2\).*jogada 1/);
+  assert.throws(() => repetir(velho), new RegExp(`versão antiga \\(1; a atual é ${VERSAO_REGISTRO}\\).*jogada 1`));
   assert.throws(() => repetir({ ...velho, antiga: "marcada" }), /versão antiga: marcada/);
   const atual = { ...velho, versao: VERSAO_REGISTRO };
   assert.throws(() => repetir(atual), /Jogada ilegal/, "na versão atual, erro é erro de verdade");

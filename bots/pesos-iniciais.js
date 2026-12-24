@@ -9,6 +9,7 @@ export const PESOS_INICIAIS = {
   "habilidade": 1, "habilidade:deck acabando": -2,
   "gatilho:usar": 1.5, "drops": 2, "drops:cor que falta": 1.5, "monte:desequilíbrio": -3,
   "exumar:jogar": 2, "superior:fica a ativa": 1, "ordem:prepara": 2, "ordem:confere": -2,
+  "pagar:trava carta da mão": -1.5,
   "troca": -0.5, "troca:custo": 2, "limiteMao:custo": 1, "descartar:custo": -0.5,
   // Cartas que fazem mal ao alvo: mirar no rival.
   ...Object.fromEntries(["jogar:ACE-0001", "jogar:REE-0001", "jogar:ACA-0002", "jogar:REA-0001", "jogar:REA-0005", "jogar:REE-0003", "jogar:REE-0009", "jogar:REE-0011",

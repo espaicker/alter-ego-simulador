@@ -3,7 +3,7 @@ import { useConexao } from "./conexao.js";
 import { Carta, CartaAmpliada } from "./Carta.jsx";
 import { Escolha } from "./Escolha.jsx";
 import { Setas } from "./Setas.jsx";
-import { CORES, FASES, MOTIVOS, aeDe, dadosInst, fonteDoItem, nomeAlvo, rotuloJogada, tituloItem } from "./textos.js";
+import { agruparPagamentos, CORES, ETAPAS, FASES, MOTIVOS, aeDe, dadosInst, fonteDoItem, nomeAlvo, rotuloJogada, tituloItem } from "./textos.js";
 
 const COR_J = ["#4fb3ff", "#ff8a4f"];
 
@@ -125,7 +125,7 @@ export default function Mesa({ endereco, cartas, aoSair }) {
         <Lado ctx={ctx} j={rival} espelhado vez={vez} jogadasDe={jogadasDe} abrir={abrir} abrirAE={abrirAE} abrirDescarte={abrirDescarte} setFoco={setFoco} combate={v.combate} />
 
         <div className="faixa-meio">
-          <span className="fase">Turno {v.turno || "–"} · {FASES[v.fase] ?? v.fase}{v.combate ? ` · ataque de ${ctx.nome(v.combate.atacante)}` : ""}</span>
+          <span className="fase">Turno {v.turno || "–"} · {FASES[v.fase] ?? v.fase}{v.combate ? ` · ataque de ${ctx.nome(v.combate.atacante)}${ETAPAS[v.combate.etapa] ? ` (${ETAPAS[v.combate.etapa]})` : ""}` : ""}</span>
           <span className={`status ${vez === eu && !v.fim ? "minha-vez" : ""}`}>{status}</span>
         </div>
 
@@ -342,7 +342,7 @@ function Pilha({ ctx, itens, setFoco }) {
             <li key={item.id} id={`p-${item.id}`} className={`item-pilha ${resolvendo ? "resolvendo" : ""}`} style={{ "--cj": COR_J[item.ctrl] }}
               onMouseEnter={() => f.dados && setFoco(f.dados.id)}>
               <div className="item-topo">
-                <span className="item-ordem">{resolvendo ? "resolvendo" : k === 0 ? "resolve primeiro" : ""}</span>
+                <span className="item-ordem">{resolvendo ? "resolvendo" : item.suspensa ? "interrompido: continua depois" : k === 0 ? "resolve primeiro" : ""}</span>
                 <b>{tituloItem(ctx, item)}</b>
                 <small>{ctx.nome(item.ctrl)}</small>
               </div>
@@ -374,15 +374,44 @@ function Folha({ ctx, folha, fechar, enviar, jogadasDe, abrir }) {
         ) : (
           <>
             <CartaAmpliada dados={folha.dados} />
-            {folha.opcoes.length > 0 && (
-              <div className="folha-acoes">
-                {folha.opcoes.map((a, k) => <button key={k} className="principal" onClick={() => enviar(a)}>{rotuloJogada(ctx, a)}</button>)}
-              </div>
-            )}
+            {folha.opcoes.length > 0 && <Acoes ctx={ctx} opcoes={folha.opcoes} enviar={enviar} />}
           </>
         )}
         <button className="fechar" onClick={fechar}>Fechar</button>
       </div>
+    </div>
+  );
+}
+
+/** Botões das jogadas. Se só mudam as cores do pagamento, a jogada é um botão e as cores são a segunda escolha. */
+function Acoes({ ctx, opcoes, enviar }) {
+  const grupos = agruparPagamentos(opcoes);
+  const [escolhido, setEscolhido] = useState(null);
+  const grupo = grupos.length === 1 ? grupos[0] : grupos[escolhido];
+  const nome = (a) => rotuloJogada(ctx, { ...a, pagamento: undefined });
+  if (!grupo || grupo.length === 1) {
+    return (
+      <div className="folha-acoes">
+        {grupos.map((g, k) => (
+          <button key={k} className="principal" onClick={() => (g.length === 1 ? enviar(g[0]) : setEscolhido(k))}>
+            {nome(g[0])}{g.length > 1 ? "…" : ""}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="folha-acoes">
+      <p>{nome(grupo[0])}: pagar com quais DROPs?</p>
+      {grupo.map((a, k) => (
+        <button key={k} onClick={() => enviar(a)}>
+          <span className="pastilhas">
+            {Object.entries(a.pagamento).flatMap(([c, q]) => Array.from({ length: q }, (_, n) => <i key={c + n} style={{ background: CORES[c] }} />))}
+            {Object.entries(a.pagamento).map(([c, q]) => `${q} ${c}`).join(" + ")}
+          </span>
+        </button>
+      ))}
+      {grupos.length > 1 && <button onClick={() => setEscolhido(null)}>Voltar</button>}
     </div>
   );
 }

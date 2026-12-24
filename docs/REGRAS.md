@@ -28,6 +28,10 @@ O que não está aqui não está definido: veja `PERGUNTAS.md`.
 ## 3. Custos
 - Paga-se desativando DROPs da cor da carta.
 - Transpor: qualquer cor de DROP serve.
+- Habilidades de Alter Ego e de Tática, e gatilhos com custo (como o "Ao atacar" do Spark), se pagam com DROPs de qualquer cor.
+- Quando a cor é livre e há mais de um jeito de pagar, o jogador escolhe quais DROPs desativa. (Autor, 24/12/2026.)
+- Reduções que valem para a mesma carta se somam (Otimizar Recursos + Neutralizar o Alvo, por exemplo). (Autor, 24/12/2026.)
+- O aumento da Dra. Nebula nas Especiais vale também para as jogadas com Improvisar. (Autor, 24/12/2026.)
 - Há efeitos que reduzem ou aumentam o custo em DROPs. Um custo reduzido pode chegar a 0, mas nunca fica negativo.
 
 ## 4. Tipos de carta
@@ -48,8 +52,12 @@ O que não está aqui não está definido: veja `PERGUNTAS.md`.
 - A pilha funciona como a do Magic: o último efeito a entrar resolve primeiro.
 - Ação: só no seu turno, com a pilha vazia. Pode ser respondida por habilidades e por Reações.
 - Reação: em qualquer turno. Responde a qualquer coisa na pilha.
-- Habilidade rápida: a que diz "todos os turnos" ou "em qualquer turno" (Fenrir, Garganta do Diabo, Lucro de Ativos, Serenidade do Predador). Pode ser usada no turno do oponente e responde também a Reações.
-- Habilidade lenta: todas as outras, como "no seu turno". Só no seu turno.
+  - Reação - Ofensiva: em qualquer momento em que houver prioridade: durante o ataque (depois da declaração e antes do dano), no turno do oponente, em resposta a outra Reação - Ofensiva. Fica anexada até o fim do seu próximo ataque. (Autor, 24/12/2026.)
+  - Reação - Defensiva: em qualquer momento, inclusive fora de combate, para deixar uma defesa pronta. (Autor, 24/12/2026.)
+- Ação - Ofensiva: anexada na fase principal, antes ou depois do ataque. Se for anexada depois do ataque, desanexa no fim do próximo ataque, que pode ser ainda neste turno (Kimera, Armadilha) ou no seu próximo turno. (Autor, 24/12/2026.)
+- Habilidade rápida: a que diz "todos os turnos", "em qualquer turno", "uma vez durante o turno" ou "uma vez no turno" (Fenrir, Garganta do Diabo, Lucro de Ativos, Serenidade do Predador, a 1ª do Burnout, a 1ª da Dra. Nebula). Pode ser usada no turno do oponente e responde também a Reações.
+- Habilidade lenta: todas as outras, como "no seu turno" e "uma vez durante o seu turno" (2ª do Burnout). Só no seu turno.
+- "Até o final do próximo Combate" (Hostilidade Superior), usado no meio de um combate, vale para esse combate: a fase de combate ainda não terminou, então o "próximo" ainda é o atual. (Autor, 24/12/2026.)
 - "Ao atacar" e gatilhos parecidos só existem naquela janela.
 - Uma carta de anexar pode ser cancelada antes de anexar. Se a carta que cancela permitir, dá para cancelar a própria carta.
 - Auxiliares e especiais seguem a velocidade do seu tipo.
@@ -61,7 +69,7 @@ O que não está aqui não está definido: veja `PERGUNTAS.md`.
 |---|---|
 | Ao anexar | Quando a carta é anexada |
 | Ao atacar | Quando o combate é declarado, não ao anexar |
-| No final do combate/ataque | Quando a carta é desanexada |
+| No final do combate/ataque | Na limpeza, depois do dano, com a carta ainda anexada. Ela só desanexa depois que o efeito resolve |
 | Ao ser destruído | Quando a carta é destruída |
 | Toda vez que... | Quando a condição acontece |
 
@@ -73,7 +81,7 @@ O que não está aqui não está definido: veja `PERGUNTAS.md`.
 5. Só o que sobrar das defensivas é reduzido pela defesa do Alter Ego.
 6. Defensiva com resistência zero é destruída e vai para o descarte do dono.
 7. O que ainda restar tira Vida do Alter Ego defensor.
-8. No fim do combate, as ofensivas são desanexadas e vão para o descarte.
+8. No fim do combate, as ofensivas são desanexadas e vão para o descarte. Antes disso, os efeitos "no final do ataque" delas entram na pilha e resolvem com a carta ainda anexada.
 
 Complementos:
 - Se o Alter Ego não atacou, as ofensivas continuam anexadas até ele atacar.
@@ -89,9 +97,11 @@ Complementos:
 ## 7. Palavras-chave
 - **Reativar:** ative uma carta desativada no seu campo: Tática, Alter Ego ou DROP.
 - **Exumar:** se a carta foi descartada do topo do seu deck por efeito ou habilidade seus, você pode jogá-la sem pagar o custo. É opcional e vale em qualquer turno, no momento do descarte. A palavra-chave não usa a pilha; a carta jogada usa e pode ser respondida.
+  - Várias cartas com Exumar descartadas de uma vez (Ursa Maior): quem fez o descarte escolhe a ordem em que entram na pilha. A última a entrar resolve primeiro.
+  - Se a carta cair no meio de um efeito (Garganta do Diabo), a carta exumada resolve primeiro. Depois o efeito termina de onde parou, e os gatilhos acontecem normalmente.
 - **Premeditar X:** compre X cartas; depois coloque X cartas da mão no topo ou no fundo do deck, em qualquer ordem.
 - **Transpor:** o custo pode ser pago com qualquer cor de DROP.
-- **Improvisar:** com a carta no descarte, pague o custo e realize o efeito; depois ela vai para o fundo do deck.
+- **Improvisar:** com a carta no descarte, pague o custo e realize o efeito; depois ela vai para o fundo do deck. Se for cancelada, volta para o descarte. (Autor, 24/12/2026.)
 - **Reforçar X:** ao anexar, outra carta anexada ao seu Alter Ego ganha X no respectivo atributo.
 
 ## 8. Preparação da partida
@@ -114,7 +124,8 @@ Primeiro turno: quem começa pula a etapa de compra e não ataca, mas já coloca
 2. **Ataque:** os efeitos "Ao atacar" entram na pilha.
 3. **Resolução:** efeitos e habilidades resolvem, com prioridade passando entre os jogadores.
 4. **Dano:** todo o dano é aplicado de uma vez.
-5. **Checagem:** tudo é conferido ao mesmo tempo (defensivas destruídas, ofensivas desanexadas, Vida). Só então entram na pilha os efeitos "Ao ser destruído" e de fim de combate.
+5. **Limpeza:** acontece junto com o dano, tudo de uma vez: defensivas com resistência zero são destruídas e a Vida é conferida. Ninguém pode responder ao dano nem à limpeza.
+6. Os efeitos "Ao ser destruído" e "no final do ataque" entram na pilha. As cartas com "no final do ataque" ainda estão anexadas: o efeito resolve (e pode ser respondido), e só então elas desanexam. Até desanexar, elas não podem ser alvo (não dá para devolvê-las à mão, por exemplo). (Autor, 23/12/2026.)
 
 Depois, o jogo volta para a fase principal.
 

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { criarPartida, jogadasLegais, aplicar, visaoDe, atributo } from "../engine/jogo.js";
+import { criarPartida, jogadasLegais, aplicar, visaoDe, atributo, mesma } from "../engine/jogo.js";
 import { novoRegistro, anotar, encerrar } from "../engine/registro.js";
 import { implementada } from "../engine/cartas.js";
 import { criarAprendiz, carregarPesos } from "../bots/aprendiz.js";
@@ -17,10 +17,6 @@ export const PASTA_PARTIDAS = fileURLToPath(new URL("../partidas/", import.meta.
 export class ErroMesa extends Error {
   constructor(status, mensagem) { super(mensagem); this.status = status; }
 }
-
-/** Mesmos campos que o motor usa para reconhecer uma jogada. */
-const CAMPOS = ["tipo", "opcao", "carta", "alvo", "alvo2", "descarta", "fonte", "n"];
-export const mesmaJogada = (a, b) => CAMPOS.every((k) => a?.[k] === b?.[k]);
 
 /** Quem precisa decidir agora (null se ninguém). Informação pública. */
 export const vezDe = (s) => (s.fim ? null : s.pendente ? s.pendente.jogador : s.prioridade ?? null);
@@ -82,8 +78,9 @@ class Partida {
   jogar(j, versao, jogada) {
     this.conferirJogador(j);
     if (versao !== this.versao) throw new ErroMesa(409, `Versão antiga (${versao}); a atual é ${this.versao}.`);
-    const legal = jogadasLegais(this.s, j).find((a) => mesmaJogada(a, jogada));
+    let legal = jogadasLegais(this.s, j).find((a) => mesma(a, jogada));
     if (!legal) throw new ErroMesa(409, "Essa jogada não está entre as jogadas legais agora.");
+    if (!jogada.pagamento && legal.pagamento) { const { pagamento, ...semCores } = legal; legal = semCores; } // quem não escolheu deixa o motor escolher
     if (this.modo === "bot") this.desfazer.push({ s: this.s, acoes: this.registro.acoes.length });
     this.executar(j, legal);
     this.seguir();

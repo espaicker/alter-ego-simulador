@@ -39,11 +39,30 @@ export function nomeAlvo(ctx, alvo) {
   return `${nomeCarta(ctx, alvo)} (${ctx.nome(ctx.v.cartas[alvo].dono)})`;
 }
 
+/** "pagando 1 Azul + 1 Vermelho", quando o jogador escolhe as cores (habilidades, Transpor, gatilhos com custo). */
+export const textoPagamento = (pag) => (pag ? `pagando ${Object.entries(pag).map(([c, q]) => `${q} ${c}`).join(" + ")}` : "");
+
+/** Junta as jogadas que só mudam nas cores do pagamento: [[jogada, jogada…], …], na ordem do motor. */
+export function agruparPagamentos(lista) {
+  const grupos = new Map();
+  for (const a of lista) {
+    const chave = JSON.stringify([a.tipo, a.carta, a.fonte, a.n, a.alvo, a.alvo2, a.descarta, a.reducao]);
+    if (!grupos.has(chave)) grupos.set(chave, []);
+    grupos.get(chave).push(a);
+  }
+  return [...grupos.values()];
+}
+
 export function rotuloJogada(ctx, a) {
   switch (a.tipo) {
     case "passar": return "Passar";
     case "atacar": return "Atacar";
-    case "habilidade": return `Usar habilidade ${a.n + 1}`;
+    case "habilidade": {
+      let t = `Usar habilidade ${a.n + 1}`;
+      if (a.alvo !== undefined) t += ` → ${nomeAlvo(ctx, a.alvo)}`;
+      if (a.pagamento) t += `, ${textoPagamento(a.pagamento)}`;
+      return t;
+    }
     case "jogar": {
       const p = ctx.v.jogadores[ctx.eu], doDescarte = Array.isArray(p.descarte) && p.descarte.includes(a.carta) && !ctx.v.pendente; // no Exumar é "Jogar"
       let t = `${doDescarte ? "Improvisar" : "Jogar"} ${nomeCarta(ctx, a.carta)}`;
@@ -51,11 +70,15 @@ export function rotuloJogada(ctx, a) {
       if (a.alvo2 !== undefined) t += ` e ${nomeAlvo(ctx, a.alvo2)}`;
       if (a.reducao) t += ` (custo −${a.reducao})`;
       if (a.descarta !== undefined) t += `, descartando ${nomeCarta(ctx, a.descarta)}`;
+      if (a.pagamento) t += `, ${textoPagamento(a.pagamento)}`;
       return t;
     }
     default: return a.tipo;
   }
 }
+
+/** Etapa do combate, para o título da mesa. */
+export const ETAPAS = { efeitos: "ao atacar", limpeza: "limpeza, efeitos do final do ataque" };
 
 /** Rótulo de uma opção de escolha pendente. */
 export function rotuloOpcao(ctx, tipo, o) {
@@ -63,9 +86,9 @@ export function rotuloOpcao(ctx, tipo, o) {
   if (tipo === "quemComeca") return o.comeca === ctx.eu ? "Eu começo" : `${ctx.nome(o.comeca)} começa`;
   if (tipo === "drops") return o.cores.length ? o.cores.join(" + ") : "Nenhum";
   if (tipo === "ordemGatilhos") return o.nome; // nome do efeito (da carta ou do Alter Ego) que resolve primeiro
-  if (o.usar === true) return "Usar";
+  if (o.usar === true) return o.pagamento ? `Usar, ${textoPagamento(o.pagamento)}` : "Usar";
   if (o.usar === false) return "Não usar";
-  if (o.nao) return "Pular";
+  if (o.nao) return tipo === "exumar" && new Set(ctx.v.pendente?.opcoes.map((x) => x.carta).filter((x) => x !== undefined)).size > 1 ? "Nenhuma" : "Pular";
   if (o.parar) return "Parar aqui";
   if (o.ae) return "Meu Alter Ego";
   if (o.cor) return `DROP ${o.cor}`;

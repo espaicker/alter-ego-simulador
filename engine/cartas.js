@@ -31,7 +31,8 @@ const resist = (alvo, n) => ({ alvo, ops: [["perderResistencia", n]] });
 export const COMPORTAMENTO = {
   // Alter Egos
   "AE-0001": { habilidades: [
-    { custo: { drops: 1 }, umaVez: true, ops: [["perderVida", "oponentes", 1]] },
+    // "Uma vez durante o turno" (sem "seu") = rápida: vale nos dois turnos (autor, 24/12/2026).
+    { custo: { drops: 1 }, rapida: true, umaVez: true, ops: [["perderVida", "oponentes", 1]] },
     { custo: {}, umaVez: true, condicao: "causouPerda", ops: [["descartarTopo", 2], ["jogarDescartada"]] },
   ] },
   "AE-0003": { gatilhos: {
@@ -133,7 +134,7 @@ export const COMPORTAMENTO = {
   // Roxo
   "AE-0005": {
     aumentaEspeciaisRivais: 12,
-    habilidades: [{ custo: { drops: 1 }, umaVez: true, ops: [["olharTopoDescartar"]] }],
+    habilidades: [{ custo: { drops: 1 }, rapida: true, umaVez: true, ops: [["olharTopoDescartar"]] }], // "Uma vez no turno" = rápida
   },
   "ACA-0004": { transpor: true, efeito: [["comprar", 1], ["maoParaTopo"]] },
   "ACA-0007": { alvo: { zona: "descarte", de: "seu", custoMax: 3, excetoSi: true }, efeito: [["descarteParaMao"]] },

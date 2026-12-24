@@ -11,7 +11,9 @@ O provisório é o que o motor usa hoje. **Não é regra do jogo** até o autor 
 | P4 | Habilidade lenta pode ser usada no meio do seu combate, depois da declaração? | Sim |
 | P5 | Carta cancelada vai para o descarte? (fora Sinal de Alerta, que manda ao topo) | Sim |
 
-## Em aberto: multijogador (3 ou 4 jogadores)
+## Em espera: multijogador (3 ou 4 jogadores)
+**Em espera desde 23/12/2026, por decisão do autor:** o simulador ainda não tem estrutura para mais de 2 jogadores. As perguntas ficam guardadas para depois.
+
 O motor hoje é só de 2 jogadores. Já respondido: o atacante escolhe quem atacar, e o ideal é até 4 jogadores (B5). Falta saber:
 
 | Nº | Pergunta |
@@ -55,3 +57,34 @@ Leituras usadas sem pergunta, por não haver outra possível:
 - Os pontos de C1 (Parasita, Campo de Força, Receptáculo, Manto) entram na hora, sem pilha. O "Fenrir ganhará 1 Ponto de Vida" entra na pilha, como os outros "toda vez que" de Alter Ego (Spark).
 - Troca Equivalente faz cada jogador descartar ao resolver; o descarte do oponente não dispara Exumar dele, porque não foi efeito dele.
 - Retomar e Ordem do Caçador: a carta jogada por Retomar sai na hora, sem olhar a velocidade do tipo dela (como no Exumar, "vai ser jogada"). Ordem do Caçador escolhe os 3 alvos na resolução, já que os DROPs do custo só ficam desativados depois de pagar; o resultado é o mesmo.
+
+---
+
+# Dúvidas de interações (levantadas em 21/12/2026, respondidas em 23/12/2026)
+
+## Respondidas pelo autor
+| Nº | Resposta | Como o motor faz |
+|---|---|---|
+| E3 | Quando várias cartas com Exumar são descartadas de uma vez (Ursa Maior), quem fez o descarte escolhe a ordem em que elas entram na pilha. | Pergunta qual carta entra agora; a última a entrar resolve primeiro. "Nenhuma" recusa as que sobraram. |
+| E10 | Garganta do Diabo: se cair uma carta com Exumar, ela resolve primeiro; depois o efeito da Garganta termina, e os gatilhos acontecem normalmente. Vale para qualquer efeito que descarte do topo no meio do texto. | O efeito interrompido volta para a pilha, por baixo da carta exumada, e continua de onde parou. Ninguém pode mirar no efeito interrompido. |
+| A6 | Combate: declaração (vira o Alter Ego) → "Ao atacar" → dano + limpeza. Ninguém responde ao dano nem à limpeza. Um efeito "no final do ataque" entra na pilha com a carta ainda anexada; resolve, e só então a carta desanexa. Nesse meio-tempo, a carta não pode ser alvo (não dá para devolvê-la à mão). | Igual. As habilidades na pilha podem ser respondidas; as cartas que vão desanexar não são alvo válido. |
+| M1–M8 | Multijogador em espera. | Só 2 jogadores. |
+
+**Todas as outras perguntas de 21/12 que tinham uma resposta em "Motor hoje" foram confirmadas pelo autor: o motor já faz o certo.** Isso inclui E1, E2, E4 a E9, E11, E12, A1 (o atacante escolhe a ordem), A4, A5, A7, A9, A10, D1 a D4, R1 (Especiais = Ação e Reação - Especial), R4, R5, B1, B2, B3, B4, T1 a T6, H1 a H5 e X1 a X7.
+
+## Respondidas em 24/12/2026
+| Nº | Resposta | Como o motor faz |
+|---|---|---|
+| A2 | Ações - Ofensivas são anexadas na fase principal, antes ou depois do ataque. Anexada depois do ataque, desanexa no fim do próximo ataque (ainda neste turno ou no próximo). | Já fazia assim. Teste novo. |
+| A3 | Reação - Ofensiva: em qualquer momento com prioridade (durante o ataque, no turno do oponente, depois da declaração e antes do dano, em resposta a outra Reação - Ofensiva). | Já fazia assim. Teste novo. |
+| A8 | Hostilidade Superior usada no meio do combate vale para o combate atual: a fase de combate não terminou, então o "próximo" ainda é este. | Já fazia assim. Teste novo. |
+| D5 | Reação - Defensiva pode ser usada a qualquer momento, inclusive fora de combate. | Já fazia assim. Teste novo. |
+| R1b | O aumento da Nebula vale para cartas com Improvisar. | Já fazia assim. Teste novo. |
+| R2 | Reduções que valem para a mesma carta se somam. | Já fazia assim. Teste novo. |
+| R3 | Carta com Improvisar cancelada volta para o descarte. | Já fazia assim. Teste novo. |
+| H1 (correção) | "Uma vez durante o turno" / "uma vez no turno" é habilidade rápida (vale nos dois turnos). "Uma vez durante o seu turno" é lenta. | **Mudou:** a 1ª habilidade do Burnout e a da Dra. Nebula agora são rápidas. A 2ª do Burnout continua lenta. |
+| Pagamento | Habilidades de Alter Ego e de Tática se pagam com DROPs de qualquer cor, e o jogador escolhe quais. | **Mudou:** quando há mais de um jeito de pagar (habilidade, Transpor, gatilho com custo), a jogada vem com a escolha das cores ("pagando 1 Azul"). Sem escolha, o motor paga com a cor que tem mais DROPs ativos. O bot evita pagar com a cor que trava uma carta da mão. |
+| K1 | Ainda não existem decks iniciais oficiais. | — |
+| K2 | Pode sugerir um deck por Alter Ego, pela estratégia de cada um. | Propostas em `sim/decks-iniciais.js` e `docs/DECKS-INICIAIS.md`. |
+
+Não há perguntas de regra em aberto no momento.
