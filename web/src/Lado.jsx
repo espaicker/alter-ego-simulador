@@ -14,7 +14,7 @@ export function Lado({ ctx, j, rival, vez, jogadasDe, abrir, abrirAE, abrirDesca
 
   return (
     <>
-      {rival && <MaoFechada j={j} n={mao ? mao.length : p.mao} nome={ctx.nome(j)} />}
+      {rival && (mao ? <MaoAberta ctx={ctx} j={j} mao={mao} abrir={abrir} focar={focar} /> : <MaoFechada j={j} n={p.mao} nome={ctx.nome(j)} />)}
       <section className={`lado ${rival ? "rival" : "meu"} ${vez === j ? "com-vez" : ""} ${perdeu ? "perdeu" : ""} ${caindo ? "caindo" : ""} ${tapete ? "com-tapete" : ""}`} style={{ "--ae": corDoLado(ctx, j), background: tapete }} aria-label={`Lado de ${ctx.nome(j)}`}>
         <div className="canto drops-canto"><MonteDrops j={j} p={p} /></div>
 
@@ -123,6 +123,16 @@ function Descarte({ ctx, j, p, jogadasDe, abrirDescarte, focar }) {
         ? <Carta dados={dadosInst(ctx, topo)} classe="m" clicavel marcada={improvisa} onClick={() => abrirDescarte(j)} onFoco={focar} titulo={`Ver o descarte de ${ctx.nome(j)}`} />
         : <div className="carta vazia m" />}
       <small><Icone nome="descarte" /> {improvisa ? "Improvisar" : "Descarte"} <b>{p.descarte.length}</b></small>
+    </div>
+  );
+}
+
+/** Mão do outro lado à mostra: só ao rever uma partida que já terminou. */
+function MaoAberta({ ctx, j, mao, abrir, focar }) {
+  return (
+    <div className="mao-rival aberta" id={`mao-${j}`} title={`${ctx.nome(j)}: ${mao.length} carta(s) na mão`}>
+      {mao.map((i) => <Carta key={i} id={`c-${i}`} dados={dadosInst(ctx, i)} clicavel onClick={() => abrir(i, true)} onFoco={focar} />)}
+      <span><Icone nome="mao" /> {mao.length}</span>
     </div>
   );
 }

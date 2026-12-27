@@ -3,10 +3,16 @@
  *   GET  /decks                         decks que podem ser escolhidos
  *   POST /decks/importar                { texto } do botão Exportar do site → { deck, nome, erros, naoImplementadas }
  *   GET  /cartas                        dados das cartas (texto, custo, atributos)
- *   POST /partidas                      { modo: "bot" | "local", decks: [...], semente?, pessoa? }
+ *   POST /partidas                      { modo: "bot" | "local", decks: [...], semente?, pessoa?, montagem? }  (montagem: Laboratório, laboratorio.js)
  *   GET  /partidas/:id?jogador=0        { versao, visao, jogadas, ... }; &esperar=versao segura até mudar
  *   POST /partidas/:id/jogada           { jogador, versao, jogada }
- *   POST /partidas/:id/desfazer         { jogador }  (só contra o bot)
+ *   POST /partidas/:id/desfazer         { jogador }  (contra o bot e no Laboratório)
+ *   POST /partidas/:id/revanche         { jogador }  outra partida com os mesmos decks (não vale online)
+ *   POST /partidas/:id/rever            { jogador }  → { id } da revisão (não vale online)
+ *   POST /salas/:codigo/rever           { token }    → { id }
+ *   POST /revisoes                      { registro } (arquivo de partidas/) → { id }
+ *   GET  /revisoes/:id                  { quem, bot, turnos }
+ *   GET  /revisoes/:id/:passo           ?jogador=0&aberta=1  o quadro, no formato da mesa
  *   POST /salas                         { deck, relogio? } → { codigo, token, jogador: 0 }
  *   GET  /salas/:codigo                 dados públicos da sala (para a tela de entrada)
  *   POST /salas/:codigo/entrar          { deck } → { codigo, token, jogador: 1 }
@@ -18,6 +24,8 @@ import { fileURLToPath } from "node:url";
 import { CARTAS, implementada } from "../engine/cartas.js";
 import { importarDeck } from "../engine/importar.js";
 import { Gerente, ErroMesa, decksDisponiveis } from "./partidas.js";
+import { zonaEmJogo } from "./laboratorio.js";
+import { Revisoes } from "./rever.js";
 import { Salas } from "./salas.js";
 
 const raiz = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
@@ -25,6 +33,7 @@ const raiz = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 export function criarApp(opcoes = {}) {
   const gerente = new Gerente(opcoes);
   const salas = new Salas(gerente, opcoes.salas);
+  const revisoes = new Revisoes(opcoes.revisoes);
   const app = express();
   app.set("trust proxy", 1); // atrás do proxy do Render, req.ip é o endereço de quem acessa
   app.use(express.json({ limit: "200kb" }));
@@ -51,7 +60,7 @@ export function criarApp(opcoes = {}) {
     return { ...r, nome: CARTAS.get(r.deck.alterEgoId).name, cartas: Object.values(r.deck.mainDeck).reduce((a, b) => a + b, 0) };
   }));
 
-  app.get("/cartas", rota(() => [...CARTAS.values()].map((c) => ({ ...c, implementada: implementada(c.id) }))));
+  app.get("/cartas", rota(() => [...CARTAS.values()].map((c) => ({ ...c, implementada: implementada(c.id), emJogo: !!zonaEmJogo(c) }))));
 
   app.post("/partidas", rota((req) => {
     const p = gerente.criar(req.body ?? {});
@@ -72,6 +81,31 @@ export function criarApp(opcoes = {}) {
 
   app.post("/partidas/:id/desfazer", rota((req) => gerente.pegar(req.params.id).voltar(jogadorDe(req.body?.jogador))));
 
+  app.post("/partidas/:id/revanche", rota((req) => {
+    const p = gerente.revanche(req.params.id, jogadorDe(req.body?.jogador));
+    return p.resposta(p.pessoas.indexOf(true));
+  }));
+
+  /** Só partida terminada: a revisão mostra as duas mãos. */
+  const rever = (p, quem) => {
+    if (!p?.s.fim) throw new ErroMesa(409, "A partida ainda não terminou.");
+    return revisoes.criar(p.registro, quem);
+  };
+  app.post("/partidas/:id/rever", rota((req) => {
+    const p = gerente.pegar(req.params.id), j = jogadorDe(req.body?.jogador);
+    if (p.modo === "online") throw new ErroMesa(403, "Partida online: a revisão é pela sala.");
+    if (p.montagem) throw new ErroMesa(409, "Partida do Laboratório não é gravada, então não dá para rever.");
+    p.conferirJogador(j);
+    return rever(p, p.modo === "bot" ? j : null);
+  }));
+  app.post("/salas/:codigo/rever", rota((req) => {
+    const sala = salas.pegar(req.params.codigo);
+    return rever(sala.partida, sala.jogadorDo(req.body?.token));
+  }));
+  app.post("/revisoes", rota((req) => revisoes.criar(req.body?.registro, null)));
+  app.get("/revisoes/:id", rota((req) => revisoes.ver(req.params.id)));
+  app.get("/revisoes/:id/:passo", rota((req) => revisoes.quadro(req.params.id, Number(req.params.passo), jogadorDe(req.query.jogador), req.query.aberta === "1")));
+
   app.post("/salas", rota((req) => salas.criar({ deck: req.body?.deck, relogio: req.body?.relogio, endereco: req.ip })));
   app.get("/salas/:codigo", rota((req) => salas.publico(req.params.codigo)));
   app.post("/salas/:codigo/entrar", rota((req) => salas.entrar(req.params.codigo, { deck: req.body?.deck })));
@@ -82,6 +116,6 @@ export function criarApp(opcoes = {}) {
 
   app.gerente = gerente;
   app.salas = salas;
-  app.fechar = () => { salas.fechar(); gerente.fechar(); };
+  app.fechar = () => { salas.fechar(); revisoes.fechar(); gerente.fechar(); };
   return app;
 }

@@ -2,12 +2,14 @@
  * WebSocket da mesa (biblioteca ws). A cada mudança, cada jogador recebe só a visão dele.
  *   /ws?sala=CODIGO&token=TOKEN        partida online
  *   /ws?partida=ID&jogador=0           partida local ou contra o bot
- * Mensagens do cliente: { tipo: "jogada", versao, jogada } e { tipo: "desfazer" } (só contra o bot) e { tipo: "desistir" }
+ * Mensagens do cliente: { tipo: "jogada", versao, jogada } e { tipo: "desfazer" } (na sala online, é um pedido ao oponente) e { tipo: "desistir" }
  * e { tipo: "tapete", nome } (só na sala online; nome da galeria ou null)
  * e { tipo: "parada", modo } e { tipo: "passarAte", ate, versao } (servidor/parada.js)
  * e { tipo: "dropsSozinho", ligado }: repetir a última escolha de DROPs sem perguntar
+ * e { tipo: "responderDesfazer", aceita } e { tipo: "frase", nome } (só na sala online)
+ * e { tipo: "revanche", quer } (só na sala online, depois do fim)
  * e { tipo: "ritmoBot", rapido } (só contra o bot).
- * Mensagens do servidor: { tipo: "estado", dados, sala? } e { tipo: "erro", mensagem }.
+ * Mensagens do servidor: { tipo: "estado", dados, sala? }, { tipo: "erro", mensagem } e { tipo: "frase", de, nome }.
  */
 import { WebSocketServer } from "ws";
 import { ErroMesa } from "./partidas.js";
@@ -55,6 +57,9 @@ export function ligarTempoReal(server, app) {
         else if (msg?.tipo === "passarAte") alvo.passarAte(msg.ate, msg.versao);
         else if (msg?.tipo === "dropsSozinho") alvo.repetirDrops(msg.ligado === true);
         else if (msg?.tipo === "tapete" && alvo.tapete) alvo.tapete(msg.nome);
+        else if (msg?.tipo === "responderDesfazer" && alvo.responderDesfazer) alvo.responderDesfazer(msg.aceita === true);
+        else if (msg?.tipo === "frase" && alvo.dizer) alvo.dizer(msg.nome);
+        else if (msg?.tipo === "revanche" && alvo.revanche) alvo.revanche(msg.quer === true);
         else if (msg?.tipo === "ritmoBot" && alvo.ritmoBot) alvo.ritmoBot(msg.rapido === true);
         else throw new ErroMesa(400, "Tipo de mensagem desconhecido.");
       } catch (e) {
@@ -80,7 +85,10 @@ function ligarSala(app, ws, q) {
     repetirDrops: (ligado) => sala.repetirDrops(j, ligado),
     passarAte: (ate, versao) => sala.passarAte(j, ate, versao),
     tapete: (nome) => sala.trocarTapete(j, nome),
-    desfazer: () => { throw new ErroMesa(400, "Desfazer não vale em partida online."); },
+    revanche: (quer) => sala.pedirRevanche(j, quer),
+    desfazer: () => sala.pedirDesfazer(j),
+    responderDesfazer: (aceita) => sala.responderDesfazer(j, aceita),
+    dizer: (nome) => sala.dizer(j, nome),
     reenviar: () => enviar(ws, sala.mensagem(j)),
     sair: () => sala.desconectar(j, ws),
   };

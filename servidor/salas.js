@@ -19,6 +19,7 @@ export const PADRAO_SALAS = {
   minutosParada: 60,            // sala sem movimento por esse tempo é apagada
   minutosReconexao: 2,          // quem cai e não volta nesse tempo perde
   relogiosPermitidos: [0, 5, 10, 15, 20, 30], // minutos por jogador; 0 = sem relógio
+  frases: 3, segundosFrases: 10, // cada pessoa manda no máximo 3 frases rápidas a cada 10 s
   mensagensPorSegundo: 20,      // por conexão; acima disso a mensagem é recusada
 };
 
@@ -32,8 +33,19 @@ class Sala {
     this.tapetes = [null, null];          // nome do tapete da galeria de cada lado; só enfeite
     this.prazoVolta = [null, null];       // quando quem caiu perde (ms)
     this.timerVolta = [null, null];
-    this.relogio = relogio ? { restante: [relogio * 60000, relogio * 60000], de: null, desde: 0, timer: null } : null;
+    this.minutos = relogio;
+    this.relogio = null;
+    this.zerarRelogio();
+    this.revanche = [false, false];       // quem já pediu outra partida depois do fim
+    this.pedido = null;                   // desfazer: { de, ultima, estado: "aberto" | "recusado" }
+    this.frases = [[], []];               // horários das últimas frases de cada lado
     this.mexida = Date.now();
+  }
+
+  zerarRelogio() {
+    if (this.relogio) clearTimeout(this.relogio.timer);
+    const ms = this.minutos * 60000;
+    this.relogio = ms ? { restante: [ms, ms], de: null, desde: 0, timer: null } : null;
   }
 
   /** Jogador (0 ou 1) dono do token, ou erro. */
@@ -47,17 +59,33 @@ class Sala {
     if (this.tokens[1]) throw new ErroMesa(409, "A sala já tem dois jogadores.");
     this.decks[1] = deck;
     this.tokens[1] = novoToken();
-    const semente = randomInt(2 ** 31);
-    try { this.partida = this.salas.gerente.criar({ modo: "online", decks: this.decks, semente }); }
+    try { this.comecar(); }
     catch (e) { this.decks[1] = null; this.tokens[1] = null; throw e; }
+    return 1;
+  }
+
+  comecar() {
+    this.partida = this.salas.gerente.criar({ modo: "online", decks: this.decks, semente: randomInt(2 ** 31) });
     this.partida.ouvintes.add(() => this.mudou());
     this.mudou();
-    return 1;
+  }
+
+  /** Pede (ou retira o pedido de) outra partida com os mesmos decks. Começa quando os dois pediram. */
+  pedirRevanche(j, quer) {
+    if (!this.partida?.s.fim) throw new ErroMesa(409, "A partida ainda não terminou.");
+    if (quer && !this.conexoes[1 - j].size) throw new ErroMesa(409, "O oponente saiu da sala.");
+    this.revanche[j] = quer;
+    if (!this.revanche.every(Boolean)) { this.mexida = Date.now(); this.enviarTodos(); return; }
+    this.revanche = [false, false];
+    this.zerarRelogio();
+    this.comecar();
   }
 
   /** A cada mudança da partida: acerta o relógio e avisa as conexões. */
   mudou() {
     this.mexida = Date.now();
+    // Alguém jogou ou a partida acabou: o pedido de desfazer perdeu o sentido.
+    if (this.pedido && (this.partida.ultima !== this.pedido.ultima || this.partida.s.fim)) this.pedido = null;
     this.acertarRelogio();
     this.enviarTodos();
   }
@@ -80,13 +108,53 @@ class Sala {
   /** O que o jogador j recebe: a visão dele da partida e o estado público da sala. */
   mensagem(j) {
     const conectados = this.conexoes.map((c) => c.size > 0);
-    const sala = { codigo: this.codigo, jogador: j, completa: !!this.tokens[1], conectados, prazoVolta: this.prazoVolta, tapetes: this.tapetes, agora: Date.now() };
+    const sala = { codigo: this.codigo, jogador: j, completa: !!this.tokens[1], conectados, prazoVolta: this.prazoVolta, tapetes: this.tapetes, revanche: this.revanche, desfazer: this.pedidoPublico(), agora: Date.now() };
     if (this.relogio) {
       const r = this.relogio, restante = [...r.restante];
       if (r.de !== null) restante[r.de] = Math.max(0, restante[r.de] - (Date.now() - r.desde));
       sala.relogio = { restante, correndo: r.de };
     }
     return { tipo: "estado", sala, dados: this.partida ? this.partida.resposta(j) : null };
+  }
+
+  /** `linha` = posição, no histórico, da linha da jogada que volta (null quando ela não deixou linha). */
+  pedidoPublico() {
+    if (!this.pedido) return null;
+    const { de, estado, ultima } = this.pedido, linha = ultima.s.historico.length;
+    return { de, estado, linha: / joga | usa a habilidade de | declara combate/.test(this.partida.s.historico[linha] ?? "") ? linha : null };
+  }
+
+  pedirDesfazer(j) {
+    if (!this.partida?.podePedir(j)) throw new ErroMesa(409, "Só dá para desfazer a sua última jogada, e só se nada foi revelado depois.");
+    if (!this.conexoes[1 - j].size) throw new ErroMesa(409, "O oponente está fora da mesa.");
+    if (this.pedido?.estado === "aberto") return;
+    this.pedido = { de: j, ultima: this.partida.ultima, estado: "aberto" };
+    this.partida.segurar(true);
+    this.mudou();
+  }
+
+  /** O oponente aceita ou recusa; quem pediu só pode retirar o pedido. Recusado ou retirado, não dá para pedir de novo a mesma jogada. */
+  responderDesfazer(j, aceita) {
+    const p = this.pedido;
+    if (p?.estado !== "aberto") throw new ErroMesa(409, "Não há pedido de desfazer aberto.");
+    if (aceita && j === p.de) throw new ErroMesa(403, "Quem responde é o oponente.");
+    if (aceita) { this.pedido = null; this.partida.desfazerUltima(); return; }
+    p.ultima.negada = true;
+    if (j === p.de) this.pedido = null; else p.estado = "recusado";
+    this.mudou();
+    this.partida.segurar(false);
+  }
+
+  /** Frase rápida: só o nome passa, como no tapete. O texto é da tela, que ignora nome desconhecido. */
+  dizer(j, nome) {
+    if (!this.partida) throw new ErroMesa(409, "A partida ainda não começou.");
+    if (typeof nome !== "string" || !/^[a-z]{1,20}$/.test(nome)) throw new ErroMesa(400, "Frase desconhecida.");
+    const agora = Date.now(), { frases, segundosFrases } = this.salas.opcoes;
+    this.frases[j] = this.frases[j].filter((t) => agora - t < segundosFrases * 1000);
+    if (this.frases[j].length >= frases) throw new ErroMesa(429, "Muitas frases seguidas. Espere um pouco.");
+    this.frases[j].push(agora);
+    const texto = JSON.stringify({ tipo: "frase", de: j, nome });
+    for (const lista of this.conexoes) for (const ws of lista) if (ws.readyState === 1) ws.send(texto);
   }
 
   enviarTodos() {
@@ -107,6 +175,8 @@ class Sala {
   desconectar(j, ws) {
     this.conexoes[j].delete(ws);
     if (this.conexoes[j].size) return;
+    this.revanche[j] = false; // quem saiu não está mais esperando
+    if (this.pedido?.estado === "aberto") { this.pedido = null; this.partida.segurar(false); }
     // Caiu. Com a partida em andamento, espera alguns minutos antes de dar a derrota.
     if (this.partida && !this.partida.s.fim) {
       const ms = this.salas.opcoes.minutosReconexao * 60000;
@@ -186,7 +256,7 @@ export class Salas {
     const sala = this.pegar(codigo);
     return {
       codigo: sala.codigo, completa: !!sala.tokens[1], alterEgo: sala.decks[0].alterEgoId,
-      relogio: sala.relogio ? sala.relogio.restante[0] / 60000 : 0,
+      relogio: sala.minutos,
     };
   }
 

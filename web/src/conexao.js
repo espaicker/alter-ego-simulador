@@ -28,6 +28,7 @@ export function useConexao(endereco, aoReceber) {
   const [fatal, setFatal] = useState(false);     // sala ou partida que não existe mais: não adianta tentar de novo
   const [conectado, setConectado] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [frases, setFrases] = useState([null, null]); // última frase rápida de cada lado
   const ws = useRef(null);
   const ouvir = useRef(null);
   ouvir.current = aoReceber;
@@ -47,6 +48,8 @@ export function useConexao(endereco, aoReceber) {
           if (msg.sala) setSala({ ...msg.sala, recebido: Date.now() });
           setEnviando(false);
           setErro(null);
+        } else if (msg.tipo === "frase") {
+          setFrases((l) => l.map((x, j) => (j === msg.de ? { ...msg, n: `${j} ${Date.now()}` } : x)));
         } else if (msg.tipo === "erro") {
           setErro(msg.mensagem);
           setEnviando(false);
@@ -72,14 +75,17 @@ export function useConexao(endereco, aoReceber) {
   };
 
   return {
-    dados, sala, erro, fatal, conectado, enviando, setErro,
+    dados, sala, frases, erro, fatal, conectado, enviando, setErro,
     enviar: (jogada) => { if (!enviando && dados && mandar({ tipo: "jogada", versao: dados.versao, jogada })) setEnviando(true); },
     desfazer: () => mandar({ tipo: "desfazer" }),
+    responderDesfazer: (aceita) => mandar({ tipo: "responderDesfazer", aceita }),
+    dizer: (nome) => mandar({ tipo: "frase", nome }),
     desistir: () => mandar({ tipo: "desistir" }),
     parada: (modo) => mandar({ tipo: "parada", modo }),
     passarAte: (ate) => mandar({ tipo: "passarAte", ate, versao: dados?.versao }),
     dropsSozinho: (ligado) => mandar({ tipo: "dropsSozinho", ligado }),
     ritmoBot: (rapido) => mandar({ tipo: "ritmoBot", rapido }),
+    revanche: (quer) => mandar({ tipo: "revanche", quer }),
     tapete: (nome) => mandar({ tipo: "tapete", nome }),
   };
 }

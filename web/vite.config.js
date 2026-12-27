@@ -8,6 +8,6 @@ export default defineConfig({
   build: { outDir: "dist", emptyOutDir: true, copyPublicDir: false },
   server: {
     host: true,
-    proxy: { "/partidas": api, "/decks": api, "/cartas": api, "/salas": api, "/ws": { target: api, ws: true } },
+    proxy: { "/partidas": api, "/decks": api, "/cartas": api, "/salas": api, "/revisoes": api, "/ws": { target: api, ws: true } },
   },
 });

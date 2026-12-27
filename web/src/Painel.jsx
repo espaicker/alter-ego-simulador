@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icone } from "./Icone.jsx";
 import { PARADAS, Tecla, useConfig } from "./Config.jsx";
+import { Registro } from "./Registro.jsx";
 import { corDoLado, fonteDoItem, nomeAlvo, tituloItem } from "./textos.js";
 
 export const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -8,7 +9,7 @@ export const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); retur
 const BARRA_FASES = [["preparacao", "Ativação"], ["compra", "Compra"], ["drops", "DROPs"], ["principal", "Principal"], ["combate", "Combate"], ["final", "Final"]];
 
 /** Painel lateral: turno, fases, pilha, ações, registro e rodapé. No celular vira a barra de baixo. */
-export function Painel({ ctx, itens, focar, vez, relogio, semRede, enviando, jogadas, enviar, fluxo, desfazer, desistir, usarHabilidade, trocarSom, abrir }) {
+export function Painel({ ctx, itens, focar, vez, relogio, semRede, enviando, jogadas, enviar, fluxo, desfazer, desistir, usarHabilidade, trocarSom, abrir, registro, previaDano, controles, online, frases, lab }) {
   const { v, eu } = ctx, { passar, atacar } = jogadas;
   const efeito = !passar ? "" : v.pilha.length ? "resolve o topo da pilha" : v.combate ? "segue para o dano"
     : v.fase === "principal" && v.ativo === eu ? "encerra o seu turno" : "";
@@ -34,7 +35,7 @@ export function Painel({ ctx, itens, focar, vez, relogio, semRede, enviando, jog
 
       <Pilha ctx={ctx} itens={itens} focar={focar} />
 
-      <div className="acoes">
+      {controles || <div className="acoes">
         <button className={`passar ${nadaMais ? "aceso" : ""}`} onClick={() => enviar(passar)} disabled={!passar || enviando}>
           Passar prioridade<Tecla de="passar" />{(nadaMais || efeito) && <small>{nadaMais ? "Nada mais a fazer" : efeito}</small>}
         </button>
@@ -50,25 +51,32 @@ export function Painel({ ctx, itens, focar, vez, relogio, semRede, enviando, jog
             {v.ativo === eu ? "Encerrar turno" : "Passar o turno"}<Tecla de="ateTurno" />
           </button>
         </>}
-        <button className="atacar" onClick={() => enviar(atacar)} disabled={!atacar || enviando}><Icone nome="ataque" /> Atacar<Tecla de="atacar" /></button>
+        <div className="caixa-atacar">
+          <button className="atacar" onClick={() => enviar(atacar)} disabled={!atacar || enviando} aria-describedby={previaDano ? "previa-dano" : undefined}>
+            <Icone nome="ataque" /> Atacar<Tecla de="atacar" />{previaDano && <small className="so-toque">{previaDano.dano} de dano</small>}
+          </button>
+          {previaDano && (
+            <div className="previa-dano" id="previa-dano" role="tooltip">
+              <p>Ataque {previaDano.ataque} − defensivas {previaDano.defensivas} − DEF {previaDano.defesa} = <b>{previaDano.dano} de dano</b></p>
+              <small>Com a mesa como está. Efeitos “ao atacar” e respostas do oponente ainda podem mudar.</small>
+            </div>
+          )}
+        </div>
         <button className="habilidade" onClick={usarHabilidade} disabled={!usarHabilidade || enviando}>Habilidade<Tecla de="habilidade" /></button>
-        {desfazer && <button className="desfazer" onClick={desfazer} disabled={enviando}>Desfazer<Tecla de="desfazer" /></button>}
+        {desfazer && <button className="desfazer" onClick={desfazer} disabled={enviando}>{online ? "Pedir para desfazer" : "Desfazer"}<Tecla de="desfazer" /></button>}
         <button className={`parada ${controle ? "presa" : ""}`} onClick={trocarParada} title={PARADAS[parada][1]}>
           {controle ? <><b>Controle total</b> {controle === "turno" ? "neste turno" : "com Ctrl"}</> : <>Parar: <b>{PARADAS[parada][0]}</b></>}
         </button>
-      </div>
+      </div>}
 
-      <section className="registro">
-        <h3>Registro <Tecla de="registro" /></h3>
-        <ol>{v.historico.slice(-30).reverse().map((t, k) => <li key={v.historico.length - k}>{t}</li>)}</ol>
-      </section>
+      <Registro ctx={ctx} {...registro} focar={focar} verTudo={() => abrir("registro")} />
 
-      <Rodape desistir={desistir} trocarSom={trocarSom} abrir={abrir} />
+      <Rodape desistir={desistir} trocarSom={trocarSom} abrir={abrir} frases={frases} lab={lab} />
     </aside>
   );
 }
 
-function Rodape({ desistir, trocarSom, abrir }) {
+function Rodape({ desistir, trocarSom, abrir, frases, lab }) {
   const [certeza, setCerteza] = useState(false);
   const { som } = useConfig();
   if (certeza && desistir) {
@@ -81,11 +89,13 @@ function Rodape({ desistir, trocarSom, abrir }) {
   }
   return (
     <footer className="rodape">
+      {frases}
       <button className="so-celular" onClick={() => abrir("registro")}>Registro</button>
       <button onClick={trocarSom} aria-pressed={som} title={som ? "Desligar o som" : "Ligar o som"}>{som ? "Com som" : "Sem som"}<Tecla de="som" /></button>
       <button onClick={() => abrir("tapete")}>Tapete</button>
       <button onClick={() => abrir("ajustes")}>Ajustes</button>
-      <button onClick={() => setCerteza(true)} disabled={!desistir}>Desistir</button>
+      {lab ? <><button onClick={lab.recomecar}>Recomeçar</button><button onClick={lab.montagem}>Montagem</button></>
+        : <button onClick={() => setCerteza(true)} disabled={!desistir}>Desistir</button>}
     </footer>
   );
 }

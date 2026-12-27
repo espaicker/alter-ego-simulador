@@ -5,9 +5,10 @@
 const OPCOES = {
   animacoes: ["normal", "rapidas", "desligadas"],
   bot: ["normal", "rapido"],
+  destaque: ["sempre", "online", "nunca"], // mostrar grande a jogada do oponente
   parada: ["auto", "atento", "total"], // servidor/parada.js
 };
-export const PADRAO = { animacoes: "normal", som: true, volume: 80, dicas: true, bot: "normal", parada: "auto", drops: false };
+export const PADRAO = { animacoes: "normal", som: true, volume: 80, dicas: true, bot: "normal", parada: "auto", drops: false, destaque: "sempre", registro: false, silenciar: false, laboratorio: false };
 
 const CHAVE = "alterego-config";
 const guardado = (chave) => { try { return localStorage.getItem(chave); } catch { return null; } };

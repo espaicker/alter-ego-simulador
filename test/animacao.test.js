@@ -52,7 +52,7 @@ test("a visão montada pelos eventos chega ao estado do servidor, nos dois lados
       }
     }
   }
-  for (const t of Object.keys(DURACAO)) if (t !== "destruida") assert.ok(vistos.has(t), `nenhuma partida passou por ${t}`);
+  for (const t of Object.keys(DURACAO).filter((t) => t !== "mostrar") /* só da tela: test/acompanhar.test.js */) if (t !== "destruida") assert.ok(vistos.has(t), `nenhuma partida passou por ${t}`);
 });
 
 test("servidor: manda só os eventos da última mudança, sem buraco entre uma mensagem e outra", () => {

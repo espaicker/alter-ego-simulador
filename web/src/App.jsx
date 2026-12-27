@@ -1,11 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
+import { useConfig } from "./Config.jsx";
+import { mudarConfig } from "./config.js";
+import { Laboratorio } from "./Laboratorio.jsx";
+import { ajustar, guardarMontagem, lerMontagem } from "./laboratorio.js";
 import Mesa from "./Mesa.jsx";
 import { tokens } from "./conexao.js";
 import { CORES } from "./textos.js";
 
 /**
  * #p=ID&j=0: partida local ou contra o bot.
+ * #rever=ID: partida gravada, passo a passo.
+ * #laboratorio: mostra o Laboratório neste navegador (só o autor sabe do endereço; a escolha fica guardada).
  * #sala=CODIGO: convite (tela de entrar). #sala=CODIGO&eu=0: a própria partida, com o token guardado.
  */
 const lerEndereco = () => {
@@ -14,6 +20,8 @@ const lerEndereco = () => {
     const sala = h.get("sala").toUpperCase(), eu = h.get("eu"), token = eu !== null && tokens.ler(sala, eu);
     return token ? { sala, token } : { entrar: sala };
   }
+  if (h.has("laboratorio")) return { laboratorio: true };
+  if (h.get("rever")) return { rever: h.get("rever") };
   return h.get("p") ? { partida: h.get("p"), jogador: Number(h.get("j") ?? 0) } : null;
 };
 
@@ -21,6 +29,7 @@ export default function App() {
   const [cartas, setCartas] = useState(null);
   const [partida, setPartida] = useState(lerEndereco);
   const [erro, setErro] = useState(null);
+  const lembrar = useRef({}); // última escolha da tela inicial, para "Trocar decks" voltar com ela pronta
 
   useEffect(() => {
     api.cartas().then((lista) => setCartas(new Map(lista.map((c) => [c.id, c])))).catch((e) => setErro(e.message));
@@ -31,21 +40,23 @@ export default function App() {
   const sair = () => { history.replaceState(null, "", location.pathname); setPartida(null); };
   const irPara = (p) => {
     if (p.sala) { tokens.guardar(p.sala, p.jogador, p.token); history.replaceState(null, "", `#sala=${p.sala}&eu=${p.jogador}`); }
+    if (p.laboratorio) history.replaceState(null, "", "#laboratorio");
+    if (p.rever) history.replaceState(null, "", `#rever=${p.rever}`);
     setPartida(p);
   };
 
   if (erro) return <div className="carregando">Não consegui falar com o servidor: {erro}. Ele está rodando (npm run servidor)?</div>;
   if (!cartas) return <div className="carregando">Carregando cartas…</div>;
-  if (partida && !partida.entrar) return <Mesa key={partida.sala ?? partida.partida} endereco={partida} cartas={cartas} aoSair={sair} />;
-  return <Inicio key={partida?.entrar ?? "inicio"} cartas={cartas} comecar={irPara} entrarEm={partida?.entrar} aoSair={sair} />;
+  if (partida && !partida.entrar && !partida.laboratorio) return <Mesa key={partida.rever ?? partida.sala ?? partida.partida} endereco={partida} cartas={cartas} aoSair={sair} irPara={irPara} />;
+  return <Inicio key={partida?.entrar ?? (partida?.laboratorio ? "laboratorio" : "inicio")} abrirLab={!!partida?.laboratorio} cartas={cartas} comecar={irPara} lembrar={lembrar} entrarEm={partida?.entrar} aoSair={sair} />;
 }
 
 const RELOGIOS = [0, 5, 10, 15, 20, 30];
 
-function Inicio({ cartas, comecar, entrarEm, aoSair }) {
+function Inicio({ abrirLab, cartas, comecar, lembrar, entrarEm, aoSair }) {
   const [decks, setDecks] = useState([]);
-  const [modo, setModo] = useState(entrarEm ? "entrar" : "bot");
-  const [relogio, setRelogio] = useState(0);
+  const [modo, setModo] = useState(entrarEm ? "entrar" : abrirLab ? "laboratorio" : lembrar.current.modo ?? "bot");
+  const [relogio, setRelogio] = useState(lembrar.current.relogio ?? 0);
   const [codigo, setCodigo] = useState("");
   const [salaInfo, setSalaInfo] = useState(null);
   const [escolha, setEscolha] = useState(["", ""]);
@@ -53,12 +64,15 @@ function Inicio({ cartas, comecar, entrarEm, aoSair }) {
   const [erro, setErro] = useState(null);
   const [criando, setCriando] = useState(false);
   const [colado, setColado] = useState("");
-  const [importados, setImportados] = useState([]);
+  const { laboratorio } = useConfig(), [montagem, setMontagem] = useState(lerMontagem);
+  useEffect(() => { if (abrirLab) mudarConfig({ laboratorio: true }); }, [abrirLab]);
+  const [importados, setImportados] = useState(lembrar.current.importados ?? []);
 
   useEffect(() => {
     api.decks().then((lista) => {
       setDecks(lista);
-      setEscolha([lista[0]?.chave ?? "", (lista[1] ?? lista[0])?.chave ?? ""]);
+      const doLab = modo === "laboratorio" && montagem.escolha.length === 2 && montagem.escolha.every((c) => lista.some((d) => d.chave === c)) ? montagem.escolha : null;
+      setEscolha(lembrar.current.escolha ?? doLab ?? [lista[0]?.chave ?? "", (lista[1] ?? lista[0])?.chave ?? ""]);
     }).catch((e) => setErro(e.message));
     if (entrarEm) api.verSala(entrarEm).then(setSalaInfo).catch((e) => setErro(e.message));
   }, [entrarEm]);
@@ -66,15 +80,27 @@ function Inicio({ cartas, comecar, entrarEm, aoSair }) {
   const criar = async () => {
     setCriando(true); setErro(null);
     try {
+      lembrar.current = { modo: modo === "entrar" ? "online" : modo, escolha, importados, relogio };
       const deDe = (chave) => importados.find((d) => d.chave === chave)?.deck ?? chave;
       if (modo === "online" || modo === "entrar") {
         const r = modo === "online" ? await api.criarSala(deDe(escolha[0]), relogio) : await api.entrarSala(entrarEm, deDe(escolha[0]));
         comecar({ sala: r.codigo, token: r.token, jogador: r.jogador, nova: true });
         return;
       }
-      const r = await api.criar({ modo, decks: escolha.map(deDe), ...(semente !== "" ? { semente: Number(semente) } : {}) });
+      const lab = modo === "laboratorio" && { ativo: montagem.ativo, lados: montagem.lados.map((l, k) => ajustar(l, cartas.get(escolhidos[k].alterEgo), cartas, escolhidos[k].drops ?? escolhidos[k].deck?.dropPile)) };
+      if (lab) guardarMontagem(lab, escolha);
+      const r = await api.criar({ modo: lab ? "local" : modo, decks: escolha.map(deDe), ...(lab ? { montagem: lab } : {}), ...(semente !== "" ? { semente: Number(semente) } : {}) });
       comecar({ partida: r.id, jogador: modo === "bot" ? r.jogador : 0, nova: true });
     } catch (e) { setErro(e.message); setCriando(false); }
+  };
+
+  /** Arquivo de partidas/ (ou baixado): o servidor confere e monta a revisão. */
+  const abrirGravada = async (arquivo) => {
+    if (!arquivo) return;
+    setErro(null);
+    let registro;
+    try { registro = JSON.parse(await arquivo.text()); } catch { setErro("Este arquivo não é uma partida gravada pela mesa."); return; }
+    try { comecar({ rever: (await api.reverArquivo(registro)).id }); } catch (e) { setErro(e.message); }
   };
 
   const importar = async () => {
@@ -88,8 +114,8 @@ function Inicio({ cartas, comecar, entrarEm, aoSair }) {
     } catch (e) { setErro(e.message); }
   };
 
-  const todos = [...decks, ...importados];
-  const rotulos = modo === "bot" ? ["Seu deck", "Deck do bot"] : modo === "local" ? ["Deck do Jogador 1", "Deck do Jogador 2"] : ["Seu deck"];
+  const todos = [...decks, ...importados], escolhidos = escolha.map((c) => todos.find((d) => d.chave === c));
+  const rotulos = modo === "bot" ? ["Seu deck", "Deck do bot"] : ["local", "laboratorio"].includes(modo) ? ["Deck do Jogador 1", "Deck do Jogador 2"] : ["Seu deck"];
   const lados = modo === "online" || modo === "entrar" ? [0] : [0, 1];
   const textoBotao = criando ? "Preparando…" : modo === "online" ? "Criar sala" : modo === "entrar" ? `Entrar na sala ${entrarEm}` : "Começar";
   return (
@@ -114,6 +140,7 @@ function Inicio({ cartas, comecar, entrarEm, aoSair }) {
           <button className={modo === "bot" ? "ativo" : ""} onClick={() => setModo("bot")}>Contra o bot</button>
           <button className={modo === "local" ? "ativo" : ""} onClick={() => setModo("local")}>Duas pessoas neste aparelho</button>
           <button className={modo === "online" ? "ativo" : ""} onClick={() => setModo("online")}>Online (outro aparelho)</button>
+          {laboratorio && <button className={modo === "laboratorio" ? "ativo" : ""} onClick={() => setModo("laboratorio")}>Laboratório</button>}
         </div>
       )}
 
@@ -156,11 +183,19 @@ function Inicio({ cartas, comecar, entrarEm, aoSair }) {
         ))}
       </div>
 
+      {modo === "laboratorio" && escolhidos.every(Boolean) && <Laboratorio montagem={montagem} mudar={setMontagem} decks={escolhidos} cartas={cartas} />}
+
       <details className="avancado">
         <summary>Importar deck do site</summary>
         <p className="dica">No montador de decks do site, use Exportar e cole o texto aqui. Sem a divisão dos DROPs, a mesa pergunta antes do dado.</p>
         <textarea rows={6} value={colado} onChange={(e) => setColado(e.target.value)} placeholder={"ALTER EGO: Burnout [AE-0001]\nDECK (50/50)\n4x Bola de Fogo [ACE-0001]\n..."} />
         <button onClick={importar} disabled={!colado.trim()}>Importar</button>
+      </details>
+
+      <details className="avancado">
+        <summary>Rever uma partida gravada</summary>
+        <p className="dica">Escolha um arquivo .json da pasta partidas/. A mesa mostra a partida passo a passo.</p>
+        <input type="file" accept=".json,application/json" onChange={(e) => { abrirGravada(e.target.files[0]); e.target.value = ""; }} />
       </details>
 
       {lados.length === 2 && <details className="avancado">
@@ -173,7 +208,10 @@ function Inicio({ cartas, comecar, entrarEm, aoSair }) {
       </button>
       {erro && <p className="aviso-erro fixo">{erro}</p>}
 
-      <p className="aviso">As partidas ajudam o bot a aprender. Nenhum nome é gravado.</p>
+      {modo === "laboratorio" ? <>
+        <p className="aviso">As partidas do Laboratório não são gravadas nem ensinam o bot.</p>
+        <button onClick={() => { mudarConfig({ laboratorio: false }); lembrar.current = {}; aoSair(); setModo("bot"); }}>Esconder o Laboratório</button>
+      </> : <p className="aviso">As partidas ajudam o bot a aprender. Nenhum nome é gravado.</p>}
       <p className="dica">Só aparecem decks com todas as cartas já implementadas. São decks de teste, não os decks iniciais do jogo.</p>
     </div>
   );

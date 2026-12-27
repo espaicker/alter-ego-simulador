@@ -47,6 +47,10 @@ export function Config({ contraBot, abrir, fechar }) {
           opcoes={Object.entries(PARADAS).map(([id, [nome]]) => [id, nome])} dica={PARADAS[c.parada][1]} />
         <Chave nome="Escolher DROPs sozinho" dica="Repete a sua última escolha de DROPs e só pergunta quando ela não for possível."
           ligada={c.drops} mudar={(drops) => mudarConfig({ drops })} />
+        <Escolher nome="Mostrar a jogada do oponente" valor={c.destaque} mudar={(destaque) => mudarConfig({ destaque })}
+          opcoes={[["sempre", "Sempre"], ["online", "Só no online"], ["nunca", "Nunca"]]} />
+        <Chave nome="Sempre silenciar o oponente" dica="No online, não mostra as frases rápidas de ninguém."
+          ligada={c.silenciar} mudar={(silenciar) => mudarConfig({ silenciar })} />
         <Escolher nome="Animações" valor={c.animacoes} mudar={(animacoes) => mudarConfig({ animacoes })}
           opcoes={[["normal", "Normais"], ["rapidas", "Rápidas"], ["desligadas", "Desligadas"]]} />
         {contraBot && <Escolher nome="Velocidade do bot" valor={c.bot} mudar={(bot) => mudarConfig({ bot })} opcoes={[["normal", "Normal"], ["rapido", "Rápido"]]} />}

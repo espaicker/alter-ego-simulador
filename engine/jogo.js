@@ -163,21 +163,37 @@ function declararCombate(s) {
   darPrioridade(s, j);
 }
 
-/** Dano e checagem: tudo ao mesmo tempo. */
-function resolverDano(s) {
-  const j = s.combate.atacante, d = outro(j), p = s.jogadores[j], q = s.jogadores[d];
+/** A conta do dano de um ataque de j com o que está anexado agora. Só calcula: quem aplica é resolverDano. */
+function contaDano(s, j) {
+  const p = s.jogadores[j], q = s.jogadores[outro(j)];
   const ofensivas = p.anexos.filter((i) => ehOfensiva(dadosDe(s, i)));
-  const desanexam = ofensivas.filter((i) => !compDe(s, i).desanexaFimTurno);
   const ataque = CARTAS.get(p.alterEgo).attributes.ataque + p.danoBaseExtra + ofensivas.reduce((t, i) => t + atributo(s, i), 0);
   let resto = ataque;
   // A última defensiva jogada é a primeira a sofrer o dano. A defesa do Alter Ego vem por último.
-  const defesas = q.anexos.filter((i) => ehDefensiva(dadosDe(s, i))).reverse();
-  for (const i of defesas) {
-    const absorve = Math.min(resto, atributo(s, i));
-    inst(s, i).dano += absorve;
-    resto -= absorve;
-  }
-  resto = Math.max(0, resto - CARTAS.get(q.alterEgo).attributes.defesa);
+  const absorve = q.anexos.filter((i) => ehDefensiva(dadosDe(s, i))).reverse().map((carta) => {
+    const n = Math.min(resto, atributo(s, carta));
+    resto -= n;
+    return { carta, n };
+  });
+  const defesa = CARTAS.get(q.alterEgo).attributes.defesa;
+  return { ataque, ofensivas, absorve, defesa, dano: Math.max(0, resto - defesa) };
+}
+
+/**
+ * Quanto dano o ataque de j causaria com a mesa como está: { ataque, defensivas, defesa, dano }. Não muda nada.
+ * Não conta o que ainda pode acontecer: efeitos "ao atacar" e respostas.
+ */
+export function previaDano(s, j) {
+  const { ataque, absorve, defesa, dano } = contaDano(s, j);
+  return { ataque, defensivas: absorve.reduce((t, { carta }) => t + atributo(s, carta), 0), defesa, dano };
+}
+
+/** Dano e checagem: tudo ao mesmo tempo. */
+function resolverDano(s) {
+  const j = s.combate.atacante, d = outro(j), p = s.jogadores[j], q = s.jogadores[d];
+  const { ataque, ofensivas, absorve, dano: resto } = contaDano(s, j);
+  const desanexam = ofensivas.filter((i) => !compDe(s, i).desanexaFimTurno);
+  for (const { carta, n } of absorve) inst(s, carta).dano += n;
   tirarVida(s, d, resto, j, "AE");
   registrar(s, `Combate: ataque ${ataque}, ${resto} de dano em ${nomeJ(s, d)} (${q.vida}).`);
   // Limpeza: os efeitos "no final do ataque" entram na pilha com a carta ainda anexada.

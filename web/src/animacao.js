@@ -7,6 +7,7 @@
 export const DURACAO = {
   embaralhar: 2200, comprar: 800, anexar: 900, tatica: 850, ataque: 1000, dano: 900,
   jogar: 450, drop: 420, descartar: 450, destruida: 700, desanexar: 450, exumar: 600, desativar: 300, reativar: 300, fim: 900,
+  mostrar: 1500, // a jogada do oponente, grande, antes de acontecer
 };
 /** Atraso entre um DROP e o seguinte, quando entram juntos. */
 export const ATRASO_DROP = 90;
@@ -33,6 +34,22 @@ export function passosDe(eventos) {
     else passos.push({ tipo: e.tipo, eventos: [e] });
   }
   return passos;
+}
+
+/**
+ * Põe na fila um passo "mostrar" para cada jogada de `rival`: a carta, logo antes de sair da mão (ou do descarte) para a
+ * pilha; a habilidade, que não tem evento próprio, no começo. `habilidades` são os ids das cartas (registro.js).
+ * O passo leva `jogada` = { id, carta? } em vez de eventos.
+ */
+export function comDestaques(passos, rival, habilidades, final) {
+  const mostrar = (jogada) => ({ tipo: "mostrar", eventos: [], jogada });
+  return [
+    ...habilidades.map((id) => mostrar({ id, habilidade: true })),
+    ...passos.flatMap((p) => {
+      const e = p.eventos[0], joga = e.jogador === rival && (e.tipo === "jogar" || (e.tipo === "exumar" && e.para === "pilha"));
+      return joga ? [mostrar({ id: final.visao.cartas[e.carta].id, carta: e.carta }), p] : [p];
+    }),
+  ];
 }
 
 const ehACarta = (i) => (item) => item?.tipo === "carta" && item.carta === i;
