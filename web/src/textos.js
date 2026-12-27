@@ -62,6 +62,9 @@ export function agruparPagamentos(lista) {
   return [...grupos.values()];
 }
 
+/** Quantos DROPs uma jogada com escolha de cores desativa. */
+export const totalPagamento = (pag) => Object.values(pag).reduce((x, y) => x + y, 0);
+
 export function rotuloJogada(ctx, a) {
   switch (a.tipo) {
     case "passar": return "Passar";

@@ -16,7 +16,7 @@ import {
   evento, virar, tirarVida, puxar, embaralharDeck,
 } from "./nucleo.js";
 
-export { atributo, textoPagamento } from "./nucleo.js";
+export { atributo, pagamentoAutomatico, textoPagamento } from "./nucleo.js";
 
 /* ---------- Início ---------- */
 
@@ -443,6 +443,29 @@ function pedirOrdemGatilhos(s) {
     s.gatilhos = [...ordenados, ...s.gatilhos.filter((g) => g.ctrl !== ctrl)];
   }
   return false;
+}
+
+/** Operações que não olham a carta de onde vêm: tanto faz qual das cópias resolve primeiro. */
+const NAO_OLHAM_A_FONTE = new Set(["comprar", "perderVida", "ganharVida", "premeditar", "ativarDrop", "ativarAE", "descartarTopo", "maoParaFundoDe"]);
+
+/**
+ * Com o pendente "ordemGatilhos" aberto: a ordem escolhida pode mudar alguma coisa? Só responde "não" quando os
+ * gatilhos que faltam ordenar são o mesmo efeito da mesma carta e as cópias são indistinguíveis (ou o efeito nem
+ * olha para elas). Na dúvida, importa. Não muda o jogo: serve para a mesa responder sozinha (servidor/partidas.js).
+ */
+export function ordemImporta(s) {
+  const soltos = s.pendente.opcoes.map((o) => s.gatilhos[o.gatilho]);
+  const efeito = (g) => JSON.stringify([g.fonte === "AE" ? "AE" : s.cartas[g.fonte].id, g.nome, g.ops, g.alvo, g.opcional, g.custoDrops]);
+  if (soltos.some((g) => efeito(g) !== efeito(soltos[0]))) return true;
+  const g0 = soltos[0];
+  if (soltos.every((g) => g.fonte === g0.fonte) || (!g0.alvo && g0.ops.every(([op]) => NAO_OLHAM_A_FONTE.has(op)))) return false;
+  const copia = (i) => {
+    const k = inst(s, i), zona = s.jogadores.flatMap((p, j) => ["anexos", "campo", "mao", "descarte", "deck"].filter((z) => p[z].includes(i)).map((z) => z + j));
+    const citada = [...s.pilha, ...s.efeitos].some((x) => [x.fonte, x.alvo, x.alvo2].includes(i)); // algo na mesa já aponta para esta
+    const usos = s.jogadores.map((p) => Object.keys(p.usos).filter((u) => u.startsWith(`${i}:`)).map((u) => u.split(":")[1]));
+    return JSON.stringify([zona, citada, usos, Object.entries(k).filter(([c]) => c !== "turnoAnexo" || compDe(s, i).cresce).sort()]);
+  };
+  return soltos.some((g) => copia(g.fonte) !== copia(g0.fonte));
 }
 
 /** Leva o próximo gatilho para a pilha. Primeiro os do jogador do turno. */

@@ -18,7 +18,7 @@ export function EscolhaTapete({ pref, mudar, fechar }) {
   const opcoes = [[PADRAO, "Cor do Alter Ego"], ...Object.entries(TAPETES).map(([id, t]) => [id, t.nome]), ...(pref.imagem ? [[IMAGEM, "Sua imagem"]] : [])];
   return (
     <div className="fundo-escuro" onClick={fechar}>
-      <div className="folha tapetes" role="dialog" aria-label="Tapete" onClick={(e) => e.stopPropagation()}>
+      <div className="folha ajustes tapetes" role="dialog" aria-label="Tapete" onClick={(e) => e.stopPropagation()}>
         <h3>Tapete</h3>
         <div className="galeria">
           {opcoes.map(([id, nome]) => (
@@ -34,7 +34,7 @@ export function EscolhaTapete({ pref, mudar, fechar }) {
         </div>
         <fieldset>
           <legend>Escurecer o fundo</legend>
-          <div className="escurecer">
+          <div className="segmentos" style={{ "--n": 4 }}>
             {Object.entries(ESCURECER).map(([id, [nome]]) => <button key={id} aria-pressed={pref.escuro === id} onClick={() => aplicar({ escuro: id })}>{nome}</button>)}
           </div>
         </fieldset>

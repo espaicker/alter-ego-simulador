@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Carta } from "./Carta.jsx";
+import { Tecla } from "./Config.jsx";
 import { CORES, dadosInst, rotuloOpcao, textoPagamento } from "./textos.js";
 
 /**
  * Painel das escolhas pendentes. Só mostra as opções que o motor mandou;
  * cada botão envia { tipo: "escolher", opcao: índice }.
  */
-export function Escolha({ ctx, pendente, enviar, onFoco }) {
+export function Escolha({ ctx, pendente, enviar, onFoco, ultimosDrops }) {
   const escolher = (opcao) => enviar({ tipo: "escolher", opcao });
   const { tipo, opcoes, texto } = pendente;
 
@@ -21,6 +22,13 @@ export function Escolha({ ctx, pendente, enviar, onFoco }) {
     } else soltas.push(k);
   });
 
+  // A mesma escolha de DROPs da última vez vem primeiro.
+  const igual = tipo === "drops" && ultimosDrops?.length ? opcoes.findIndex((o) => o.cores.join() === ultimosDrops.join()) : -1;
+  if (igual >= 0) soltas.unshift(...soltas.splice(soltas.indexOf(igual), 1));
+
+  // Número de cada opção na ordem em que aparece (teclas 1 a 9).
+  const ordem = [...[...comCarta.values()].flat(), ...soltas], numero = (k) => ordem.indexOf(k) + 1;
+
   return (
     <div className="escolha">
       <h2>{texto}</h2>
@@ -32,7 +40,7 @@ export function Escolha({ ctx, pendente, enviar, onFoco }) {
                 clicavel={ks.length === 1} onClick={ks.length === 1 ? () => escolher(ks[0]) : undefined} />
               <div className="escolha-botoes">
                 {ks.map((k) => (
-                  <button key={k} onClick={() => escolher(k)}>{rotuloCurto(ctx, tipo, opcoes[k])}</button>
+                  <button key={k} data-opcao={numero(k)} onClick={() => escolher(k)}><Tecla n={numero(k)} />{rotuloCurto(ctx, tipo, opcoes[k])}</button>
                 ))}
               </div>
             </div>
@@ -40,10 +48,10 @@ export function Escolha({ ctx, pendente, enviar, onFoco }) {
         </div>
       )}
       {soltas.length > 0 && (
-        <div className={`escolha-botoes soltas ${tipo}`}>
+        <div className="escolha-botoes soltas">
           {soltas.map((k) => (
-            <button key={k} onClick={() => escolher(k)}>
-              {tipo === "drops" || tipo === "monteDrops" ? <Cores ctx={ctx} tipo={tipo} o={opcoes[k]} /> : rotuloOpcao(ctx, tipo, opcoes[k])}
+            <button key={k} data-opcao={numero(k)} className={k === igual ? "principal" : undefined} onClick={() => escolher(k)}>
+              <Tecla n={numero(k)} />{k === igual && "Repetir: "}{tipo === "drops" || tipo === "monteDrops" ? <Cores ctx={ctx} tipo={tipo} o={opcoes[k]} /> : rotuloOpcao(ctx, tipo, opcoes[k])}
             </button>
           ))}
         </div>
@@ -88,16 +96,16 @@ function Mulligan({ ctx, pendente, escolher, onFoco }) {
       <h2>{pendente.texto}</h2>
       <p className="dica">Toque nas cartas que quer trocar. Elas vão para o fundo do deck e você compra a mesma quantidade.</p>
       <div className="escolha-cartas">
-        {mao.map((i) => (
-          <div key={i} className={`escolha-carta ${trocar.has(i) ? "trocar" : ""}`}>
+        {mao.map((i, k) => (
+          <div key={i} data-opcao={k + 1} className={`escolha-carta ${trocar.has(i) ? "trocar" : ""}`}>
             <Carta dados={dadosInst(ctx, i)} clicavel marcada={trocar.has(i)} onClick={() => alternar(i)} onFoco={onFoco} />
-            <small>{trocar.has(i) ? "Trocar" : "Manter"}</small>
+            <small><Tecla n={k + 1} />{trocar.has(i) ? "Trocar" : "Manter"}</small>
           </div>
         ))}
       </div>
       <div className="escolha-botoes soltas">
-        <button className="principal" onClick={confirmar}>
-          {trocar.size ? `Trocar ${trocar.size} carta${trocar.size > 1 ? "s" : ""}` : "Manter todas"}
+        <button className="principal" data-opcao={mao.length + 1} onClick={confirmar}>
+          <Tecla n={mao.length + 1} />          {trocar.size ? `Trocar ${trocar.size} carta${trocar.size > 1 ? "s" : ""}` : "Manter todas"}
         </button>
       </div>
     </div>

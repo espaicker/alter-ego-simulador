@@ -1,3 +1,5 @@
+import { config } from "./config.js";
+
 /**
  * Sons da mesa: pacote Kenney Casino Audio (CC0), em web/public/sons/. Para trocar um som, mude só o nome aqui.
  * Provisórios, porque o pacote não tem impacto, quebra nem fanfarra: ataque, dano, destruida e fim.
@@ -8,7 +10,6 @@ export const SONS = {
   ataque: "card-shove-3", dano: "chips-collide-1", destruida: "chips-collide-3", exumar: "card-fan-1",
   escolher: "chip-lay-2", fim: "cards-pack-open-1",
 };
-const VOLUME = 0.8;
 
 /**
  * Som de um passo da fila de animações, ou null (descartar, devolver e virar cartas são mudos).
@@ -22,7 +23,6 @@ export function somDoPasso(passo, fase, anterior) {
   return SONS[passo.tipo] ? passo.tipo : null;
 }
 
-const CHAVE = "alterego-som";
 const prontos = new Map();
 let liberado = false; // o navegador só deixa tocar depois do primeiro clique ou tecla
 
@@ -39,13 +39,10 @@ export function prepararSons(arquivos) {
   for (const tipo of ["pointerdown", "keydown"]) addEventListener(tipo, () => { liberado = true; }, { capture: true, once: true });
 }
 
-export const somLigado = () => { try { return localStorage.getItem(CHAVE) !== "0"; } catch { return true; } };
-export const ligarSom = (sim) => { try { localStorage.setItem(CHAVE, sim ? "1" : "0"); } catch { /* sem armazenamento: vale até recarregar */ } };
-
 export function tocar(som) {
-  const audio = prontos.get(SONS[som]);
-  if (!audio || !liberado || !somLigado()) return;
+  const audio = prontos.get(SONS[som]), c = config();
+  if (!audio || !liberado || !c.som || !c.volume) return;
   const copia = audio.cloneNode(); // dois iguais podem soar juntos
-  copia.volume = VOLUME;
+  copia.volume = c.volume / 100;
   copia.play().catch(() => {}); // bloqueado pelo navegador: segue sem som
 }

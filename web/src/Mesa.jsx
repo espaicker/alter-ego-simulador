@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConexao } from "./conexao.js";
+import { useAtalhos } from "./atalhos.js";
 import { Carta, CartaAmpliada } from "./Carta.jsx";
+import { Atalhos, Config, PARADAS, Tecla, useConfig } from "./Config.jsx";
+import { mudarConfig } from "./config.js";
 import { Escolha } from "./Escolha.jsx";
 import { Setas } from "./Setas.jsx";
 import { Lado } from "./Lado.jsx";
@@ -10,7 +13,7 @@ import { tocar } from "./sons.js";
 import { EscolhaTapete } from "./Tapete.jsx";
 import { fundoDe, guardarTapete, lerTapete, nomePublico } from "./tapetes.js";
 import { useAnimacao } from "./useAnimacao.js";
-import { agruparPagamentos, CORES, ETAPAS, FASES, MOTIVOS, aeDe, corDoLado, dadosInst, rotuloJogada } from "./textos.js";
+import { agruparPagamentos, totalPagamento, CORES, ETAPAS, FASES, MOTIVOS, aeDe, corDoLado, dadosInst, rotuloJogada } from "./textos.js";
 
 /** Relógio da tela: redesenha a cada segundo enquanto ligado (contagens da sala online). */
 function useAgora(ligado) {
@@ -39,13 +42,24 @@ export default function Mesa({ endereco, cartas, aoSair }) {
   const { sala, erro, setErro, enviando } = con;
   const [folha, setFolha] = useState(null);   // painel com a carta grande e as jogadas dela
   const [foco, setFoco] = useState(null);     // { id, lado }: carta ampliada, do lado oposto ao do mouse (computador)
-  const [verHistorico, setVerHistorico] = useState(false);
+  const [janela, setJanela] = useState(null); // "registro", "tapete", "ajustes" ou "atalhos"
+  const ajustes = useConfig();
+  const [ctrl, setCtrl] = useState(false);       // Ctrl preso: Controle total enquanto segura
+  const [travado, setTravado] = useState(null);  // turno em que Ctrl+Shift ligou o Controle total
+  const atalhos = useAtalhos(setCtrl);
+  atalhos.current = null; // só vale com a mesa na tela; preenchido lá embaixo
   const [tapete, setTapete] = useState(lerTapete);
-  const [verTapete, setVerTapete] = useState(false);
   const tapeteAtual = useRef(tapete); // a imagem demora a abrir: junta com o que mudou nesse meio-tempo
   const mudarTapete = (novo) => { const t = tapeteAtual.current = { ...tapeteAtual.current, ...novo }; setTapete(t); return guardarTapete(t); };
   // Online: o oponente recebe o nome do tapete ao conectar (e reconectar) e a cada troca.
   useEffect(() => { if (online && con.conectado) con.tapete(nomePublico(tapete.tapete)); }, [online, con.conectado, tapete.tapete]);
+  const contraBot = dados?.modo === "bot";
+  useEffect(() => { if (contraBot && con.conectado) con.ritmoBot(ajustes.bot === "rapido"); }, [contraBot, con.conectado, ajustes.bot]);
+  useEffect(() => { if (con.dados && con.conectado) con.dropsSozinho(ajustes.drops); }, [!!con.dados, con.conectado, jog, ajustes.drops]);
+  // Quem para ou passa é o servidor (servidor/parada.js); a mesa só diz como a pessoa quer.
+  const turno = con.dados?.visao.turno, controle = ctrl ? "ctrl" : travado !== null && travado === turno ? "turno" : null;
+  const parada = controle ? "total" : ajustes.parada, temPartida = !!con.dados;
+  useEffect(() => { if (temPartida && con.conectado) con.parada(parada); }, [temPartida, con.conectado, jog, parada]);
   const agora = useAgora(online);
   const focar = (id, e) => setFoco(id ? { id, lado: (e?.clientX ?? 0) < innerWidth / 2 ? "dir" : "esq" } : null);
   useEffect(() => setFoco(null), [dados?.versao, !anima]); // a carta sob o mouse pode ter saído do lugar
@@ -102,9 +116,10 @@ export default function Mesa({ endereco, cartas, aoSair }) {
   const meuPendente = v.pendente && v.pendente.jogador === eu && !v.pendente.aguardando ? v.pendente : null;
   const jogadasDe = (i) => [...(jogadas.porCarta.get(i) ?? []), ...(jogadas.porFonte.get(i) ?? [])];
 
-  const abrir = (i) => {
+  /** Pelo teclado (`ler`), sempre abre a carta: um Enter não joga sem querer. */
+  const abrir = (i, ler) => {
     const lista = jogadasDe(i);
-    if (lista.length === 1 && !noCelular()) { enviar(lista[0]); return; }
+    if (lista.length === 1 && !ler && !noCelular()) { enviar(lista[0]); return; }
     setFolha({ dados: dadosInst(ctx, i), opcoes: lista });
   };
   const abrirAE = (j) => {
@@ -136,13 +151,50 @@ export default function Mesa({ endereco, cartas, aoSair }) {
     if (item.alvo !== undefined && item.alvo !== null) ligacoes.push({ de: `p-${item.id}`, para: idAlvo(item.alvo), cor, tracejada: true });
   }
 
-  const semHabilidade = !jogadas.porFonte.has("AE");
+  const usarHabilidade = jogadas.porFonte.has("AE") ? () => setFolha({ dados: aeDe(ctx, eu), opcoes: jogadas.porFonte.get("AE") }) : null;
+  const passando = con.dados?.passando ?? null; // o do servidor, sem esperar a animação
+  const fluxo = {
+    passando, controle, parada: ajustes.parada,
+    trocarParada: () => { const m = Object.keys(PARADAS); mudarConfig({ parada: m[(m.indexOf(ajustes.parada) + 1) % m.length] }); },
+    // Vale também na vez do oponente: fica combinado de antemão.
+    passarAte: v.fim || meuPendente || v.fase === "inicio" ? null : (ate) => { if (ate && anima) return; setFolha(null); if (ate) tocar("escolher"); con.passarAte(ate); },
+    cancelar: () => con.passarAte(null),
+    nadaMais: !anima && dados.jogadas.length === 1 && !!jogadas.passar,
+  };
+  const desistir = v.fim ? null : con.desistir;
+  const trocarSom = () => { mudarConfig({ som: !ajustes.som }); tocar("escolher"); };
+  const alternar = (qual) => setJanela(janela === qual ? null : qual);
+
+  atalhos.current = {
+    anima: !!anima, janela, folha: !!folha,
+    fazer: {
+      passar: () => { if (jogadas.passar && !enviando) enviar(jogadas.passar); },
+      ateResposta: () => { if (!enviando) fluxo.passarAte?.("resposta"); },
+      ateTurno: () => { if (!enviando) fluxo.passarAte?.("turno"); },
+      travar: () => setTravado(controle === "turno" || travado === turno ? null : turno),
+      atacar: () => { if (jogadas.atacar && !enviando) enviar(jogadas.atacar); },
+      habilidade: () => { if (!enviando) usarHabilidade?.(); },
+      desfazer: () => { if (dados.podeDesfazer && !enviando) desfazer(); },
+      opcao: (n) => {
+        const el = document.querySelector(`${folha ? ".folha" : ".painel-escolha"} [data-opcao="${n}"]`);
+        if (!enviando) (el?.tagName === "BUTTON" ? el : el?.querySelector(".carta"))?.click(); // no mulligan, o número é da carta
+      },
+      mao: (tecla) => {
+        const cs = [...document.querySelectorAll(".mao .carta")], em = cs.indexOf(document.activeElement);
+        if (cs.length) cs[em < 0 ? (tecla === "arrowright" ? 0 : cs.length - 1) : (em + (tecla === "arrowright" ? 1 : -1) + cs.length) % cs.length].focus();
+      },
+      registro: () => alternar("registro"),
+      som: trocarSom,
+      atalhos: () => alternar("atalhos"),
+      fechar: () => { if (janela) setJanela(null); else if (folha) setFolha(null); else if (passando) con.passarAte(null); else if (anima) pular(); else document.activeElement?.blur(); },
+    },
+  };
+
   return (
-    <div className={`mesa ${itens.length ? "com-pilha" : ""} ${anima ? "animando" : ""}`} style={{ "--ritmo": tela.ritmo ?? 1 }}>
+    <div className={`mesa ${itens.length ? "com-pilha" : ""} ${anima ? "animando" : ""} ${ajustes.dicas ? "" : "sem-dicas"} ${ajustes.animacoes === "desligadas" ? "sem-movimento" : ""}`} style={{ "--ritmo": tela.ritmo ?? 1 }}>
       <Painel ctx={ctx} itens={itens} focar={focar} vez={vez} relogio={relogio} semRede={online && !con.conectado}
-        enviando={enviando} jogadas={jogadas} enviar={enviar} desfazer={dados.podeDesfazer ? desfazer : null} desistir={v.fim ? null : con.desistir}
-        usarHabilidade={semHabilidade ? null : () => setFolha({ dados: aeDe(ctx, eu), opcoes: jogadas.porFonte.get("AE") })}
-        verRegistro={() => setVerHistorico(true)} verTapete={() => setVerTapete(true)} />
+        enviando={enviando} jogadas={jogadas} enviar={enviar} fluxo={fluxo} desfazer={dados.podeDesfazer ? desfazer : null} desistir={desistir}
+        usarHabilidade={usarHabilidade} trocarSom={trocarSom} abrir={setJanela} />
 
       <main className="tabuleiro">
         <Lado ctx={ctx} j={rival} rival vez={vez} jogadasDe={jogadasDe} abrir={abrir} abrirAE={abrirAE} abrirDescarte={abrirDescarte} focar={focar}
@@ -158,24 +210,26 @@ export default function Mesa({ endereco, cartas, aoSair }) {
       {foco && <div className={`previa ${foco.lado}`}><CartaAmpliada dados={cartas.get(foco.id)} /></div>}
 
       {meuPendente && !v.fim && (
-        <div className="painel-escolha"><Escolha key={`${dados.versao}`} ctx={ctx} pendente={meuPendente} enviar={enviar} onFoco={focar} /></div>
+        <div className="painel-escolha"><Escolha key={`${dados.versao}`} ctx={ctx} pendente={meuPendente} enviar={enviar} onFoco={focar} ultimosDrops={dados.ultimosDrops} /></div>
       )}
 
-      {folha && <Folha ctx={ctx} folha={folha} fechar={() => setFolha(null)} enviar={enviar} jogadasDe={jogadasDe} abrir={abrir} />}
+      {folha && <Folha ctx={ctx} folha={folha} fechar={() => setFolha(null)} enviar={enviar} jogadasDe={jogadasDe} abrir={abrir} pagarSozinho={dados.pagarSozinho} />}
 
       {v.fim && <Fim ctx={ctx} fim={v.fim} gravada={dados.gravada} aoSair={aoSair} local={local} online={online} />}
 
-      {verHistorico && (
-        <div className="fundo-escuro" onClick={() => setVerHistorico(false)}>
+      {janela === "registro" && (
+        <div className="fundo-escuro" onClick={() => setJanela(null)}>
           <div className="caixa-historico" onClick={(e) => e.stopPropagation()}>
             <h3>Registro</h3>
             <ol>{v.historico.slice(-60).reverse().map((t, k) => <li key={v.historico.length - k}>{t}</li>)}</ol>
-            <button onClick={() => setVerHistorico(false)}>Fechar</button>
+            <button onClick={() => setJanela(null)}>Fechar</button>
           </div>
         </div>
       )}
 
-      {verTapete && <EscolhaTapete pref={tapete} mudar={mudarTapete} fechar={() => setVerTapete(false)} />}
+      {janela === "tapete" && <EscolhaTapete pref={tapete} mudar={mudarTapete} fechar={() => setJanela(null)} />}
+      {janela === "ajustes" && <Config contraBot={contraBot} abrir={setJanela} fechar={() => setJanela(null)} />}
+      {janela === "atalhos" && <Atalhos fechar={() => setJanela(null)} />}
 
       {caiu && (
         <div className="aguardando-oponente">
@@ -189,7 +243,7 @@ export default function Mesa({ endereco, cartas, aoSair }) {
   );
 }
 
-function Folha({ ctx, folha, fechar, enviar, jogadasDe, abrir }) {
+function Folha({ ctx, folha, fechar, enviar, jogadasDe, abrir, pagarSozinho }) {
   return (
     <div className="fundo-escuro" onClick={fechar}>
       <div className="folha" onClick={(e) => e.stopPropagation()}>
@@ -207,7 +261,7 @@ function Folha({ ctx, folha, fechar, enviar, jogadasDe, abrir }) {
         ) : (
           <>
             <CartaAmpliada dados={folha.dados} />
-            {folha.opcoes.length > 0 && <Acoes ctx={ctx} opcoes={folha.opcoes} enviar={enviar} />}
+            {folha.opcoes.length > 0 && <Acoes ctx={ctx} opcoes={folha.opcoes} enviar={enviar} pagarSozinho={pagarSozinho} />}
           </>
         )}
         <button className="fechar" onClick={fechar}>Voltar</button>
@@ -216,20 +270,40 @@ function Folha({ ctx, folha, fechar, enviar, jogadasDe, abrir }) {
   );
 }
 
-/** Botões das jogadas. Se só mudam as cores do pagamento, a jogada é um botão e as cores são a segunda escolha. */
-function Acoes({ ctx, opcoes, enviar }) {
+const Pagamento = ({ pag }) => (
+  <span className="pastilhas">
+    {Object.entries(pag).flatMap(([c, q]) => Array.from({ length: q }, (_, n) => <i key={c + n} style={{ background: CORES[c] }} />))}
+    {Object.entries(pag).map(([c, q]) => `${q} ${c}`).join(" + ")}
+  </span>
+);
+
+/**
+ * Botões das jogadas. Com mais de um jeito de pagar, o botão da jogada paga como o motor escolheria (e mostra as
+ * cores); "Escolher DROPs…", ou Shift+clique, abre a escolha.
+ */
+function Acoes({ ctx, opcoes, enviar, pagarSozinho }) {
   const grupos = agruparPagamentos(opcoes);
   const [escolhido, setEscolhido] = useState(null);
-  const grupo = grupos.length === 1 ? grupos[0] : grupos[escolhido];
+  const grupo = grupos[escolhido];
   const nome = (a) => rotuloJogada(ctx, { ...a, pagamento: undefined });
-  if (!grupo || grupo.length === 1) {
+  if (!grupo) {
+    const varios = grupos.flatMap((g, k) => (g.length > 1 ? [k] : [])); // os que têm escolha de cores
     return (
       <div className="folha-acoes">
-        {grupos.map((g, k) => (
-          <button key={k} className="principal" onClick={() => (g.length === 1 ? enviar(g[0]) : setEscolhido(k))}>
-            {nome(g[0])}{g.length > 1 ? "…" : ""}
-          </button>
-        ))}
+        {grupos.map((g, k) => {
+          const outros = grupos.length + varios.indexOf(k) + 1;
+          return g.length === 1 ? (
+            <button key={k} data-opcao={k + 1} className="principal" onClick={() => enviar(g[0])}><Tecla n={k + 1} />{nome(g[0])}</button>
+          ) : (
+            <div key={k} className="jogada-paga">
+              <button data-opcao={k + 1} className="principal" title="Shift+clique escolhe os DROPs"
+                onClick={(e) => (e.shiftKey ? setEscolhido(k) : enviar({ ...g[0], pagamento: undefined }))}>
+                <Tecla n={k + 1} />{nome(g[0])}<Pagamento pag={pagarSozinho[totalPagamento(g[0].pagamento)]} />
+              </button>
+              <button data-opcao={outros} onClick={() => setEscolhido(k)}><Tecla n={outros} />Escolher DROPs…</button>
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -237,14 +311,11 @@ function Acoes({ ctx, opcoes, enviar }) {
     <div className="folha-acoes">
       <p>{nome(grupo[0])}: pagar com quais DROPs?</p>
       {grupo.map((a, k) => (
-        <button key={k} onClick={() => enviar(a)}>
-          <span className="pastilhas">
-            {Object.entries(a.pagamento).flatMap(([c, q]) => Array.from({ length: q }, (_, n) => <i key={c + n} style={{ background: CORES[c] }} />))}
-            {Object.entries(a.pagamento).map(([c, q]) => `${q} ${c}`).join(" + ")}
-          </span>
+        <button key={k} data-opcao={k + 1} onClick={() => enviar(a)}>
+          <Tecla n={k + 1} /><Pagamento pag={a.pagamento} />
         </button>
       ))}
-      {grupos.length > 1 && <button onClick={() => setEscolhido(null)}>Escolher outra jogada</button>}
+      <button onClick={() => setEscolhido(null)}>Voltar às jogadas</button>
     </div>
   );
 }

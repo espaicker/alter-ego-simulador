@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Icone } from "./Icone.jsx";
-import { ligarSom, somLigado, tocar } from "./sons.js";
+import { PARADAS, Tecla, useConfig } from "./Config.jsx";
 import { corDoLado, fonteDoItem, nomeAlvo, tituloItem } from "./textos.js";
 
 export const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -8,10 +8,11 @@ export const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); retur
 const BARRA_FASES = [["preparacao", "Ativação"], ["compra", "Compra"], ["drops", "DROPs"], ["principal", "Principal"], ["combate", "Combate"], ["final", "Final"]];
 
 /** Painel lateral: turno, fases, pilha, ações, registro e rodapé. No celular vira a barra de baixo. */
-export function Painel({ ctx, itens, focar, vez, relogio, semRede, enviando, jogadas, enviar, desfazer, desistir, usarHabilidade, verRegistro, verTapete }) {
+export function Painel({ ctx, itens, focar, vez, relogio, semRede, enviando, jogadas, enviar, fluxo, desfazer, desistir, usarHabilidade, trocarSom, abrir }) {
   const { v, eu } = ctx, { passar, atacar } = jogadas;
   const efeito = !passar ? "" : v.pilha.length ? "resolve o topo da pilha" : v.combate ? "segue para o dano"
     : v.fase === "principal" && v.ativo === eu ? "encerra o seu turno" : "";
+  const { passando, controle, parada, trocarParada, passarAte, nadaMais } = fluxo;
   return (
     <aside className="painel">
       <header className="turno">
@@ -34,28 +35,42 @@ export function Painel({ ctx, itens, focar, vez, relogio, semRede, enviando, jog
       <Pilha ctx={ctx} itens={itens} focar={focar} />
 
       <div className="acoes">
-        <button className="passar" onClick={() => enviar(passar)} disabled={!passar || enviando}>
-          Passar prioridade{efeito && <small>{efeito}</small>}
+        <button className={`passar ${nadaMais ? "aceso" : ""}`} onClick={() => enviar(passar)} disabled={!passar || enviando}>
+          Passar prioridade<Tecla de="passar" />{(nadaMais || efeito) && <small>{nadaMais ? "Nada mais a fazer" : efeito}</small>}
         </button>
-        <button className="atacar" onClick={() => enviar(atacar)} disabled={!atacar || enviando}><Icone nome="ataque" /> Atacar</button>
-        <button onClick={usarHabilidade} disabled={!usarHabilidade || enviando}>Habilidade</button>
-        {desfazer && <button className="desfazer" onClick={desfazer} disabled={enviando}>Desfazer</button>}
+        {passando ? (
+          <button className="selo-fluxo" onClick={fluxo.cancelar}>
+            {passando === "turno" ? "Passando até o fim do turno" : "Passando até haver resposta"}<small><span className="so-teclado">Esc cancela</span><span className="so-toque">Toque para cancelar</span></small>
+          </button>
+        ) : <>
+          <button className="ate" onClick={() => passarAte("resposta")} disabled={!passarAte || enviando} title="Passa toda prioridade até o oponente fazer algo que você possa responder, aparecer uma escolha ou começar o seu turno">
+            Até haver resposta<Tecla de="ateResposta" />
+          </button>
+          <button className="ate" onClick={() => passarAte("turno")} disabled={!passarAte || enviando} title="Passa tudo até este turno acabar. Só para nas escolhas obrigatórias">
+            {v.ativo === eu ? "Encerrar turno" : "Passar o turno"}<Tecla de="ateTurno" />
+          </button>
+        </>}
+        <button className="atacar" onClick={() => enviar(atacar)} disabled={!atacar || enviando}><Icone nome="ataque" /> Atacar<Tecla de="atacar" /></button>
+        <button className="habilidade" onClick={usarHabilidade} disabled={!usarHabilidade || enviando}>Habilidade<Tecla de="habilidade" /></button>
+        {desfazer && <button className="desfazer" onClick={desfazer} disabled={enviando}>Desfazer<Tecla de="desfazer" /></button>}
+        <button className={`parada ${controle ? "presa" : ""}`} onClick={trocarParada} title={PARADAS[parada][1]}>
+          {controle ? <><b>Controle total</b> {controle === "turno" ? "neste turno" : "com Ctrl"}</> : <>Parar: <b>{PARADAS[parada][0]}</b></>}
+        </button>
       </div>
 
       <section className="registro">
-        <h3>Registro</h3>
+        <h3>Registro <Tecla de="registro" /></h3>
         <ol>{v.historico.slice(-30).reverse().map((t, k) => <li key={v.historico.length - k}>{t}</li>)}</ol>
       </section>
 
-      <Rodape desistir={desistir} verRegistro={verRegistro} verTapete={verTapete} />
+      <Rodape desistir={desistir} trocarSom={trocarSom} abrir={abrir} />
     </aside>
   );
 }
 
-function Rodape({ desistir, verRegistro, verTapete }) {
+function Rodape({ desistir, trocarSom, abrir }) {
   const [certeza, setCerteza] = useState(false);
-  const [som, setSom] = useState(somLigado);
-  const trocarSom = () => { ligarSom(!som); setSom(!som); if (!som) tocar("escolher"); };
+  const { som } = useConfig();
   if (certeza && desistir) {
     return (
       <footer className="rodape">
@@ -66,9 +81,10 @@ function Rodape({ desistir, verRegistro, verTapete }) {
   }
   return (
     <footer className="rodape">
-      <button className="so-celular" onClick={verRegistro}>Registro</button>
-      <button onClick={trocarSom} aria-pressed={som} title={som ? "Desligar o som" : "Ligar o som"}>{som ? "Com som" : "Sem som"}</button>
-      <button onClick={verTapete}>Tapete</button>
+      <button className="so-celular" onClick={() => abrir("registro")}>Registro</button>
+      <button onClick={trocarSom} aria-pressed={som} title={som ? "Desligar o som" : "Ligar o som"}>{som ? "Com som" : "Sem som"}<Tecla de="som" /></button>
+      <button onClick={() => abrir("tapete")}>Tapete</button>
+      <button onClick={() => abrir("ajustes")}>Ajustes</button>
       <button onClick={() => setCerteza(true)} disabled={!desistir}>Desistir</button>
     </footer>
   );

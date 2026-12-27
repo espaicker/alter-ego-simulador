@@ -76,6 +76,10 @@ export function useConexao(endereco, aoReceber) {
     enviar: (jogada) => { if (!enviando && dados && mandar({ tipo: "jogada", versao: dados.versao, jogada })) setEnviando(true); },
     desfazer: () => mandar({ tipo: "desfazer" }),
     desistir: () => mandar({ tipo: "desistir" }),
+    parada: (modo) => mandar({ tipo: "parada", modo }),
+    passarAte: (ate) => mandar({ tipo: "passarAte", ate, versao: dados?.versao }),
+    dropsSozinho: (ligado) => mandar({ tipo: "dropsSozinho", ligado }),
+    ritmoBot: (rapido) => mandar({ tipo: "ritmoBot", rapido }),
     tapete: (nome) => mandar({ tipo: "tapete", nome }),
   };
 }

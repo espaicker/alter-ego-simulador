@@ -16,7 +16,7 @@ import { repetir } from "../engine/registro.js";
 let servidor, base, pasta, app;
 before(async () => {
   pasta = mkdtempSync(join(tmpdir(), "alterego-online-"));
-  app = criarApp({ atrasoBot: 0, pastaPartidas: pasta, salas: { relogiosPermitidos: [0, 5, 0.01], salasPorEndereco: 50, mensagensPorSegundo: 100000 } });
+  app = criarApp({ atrasoBot: 0, atrasoPasse: [0, 0], pastaPartidas: pasta, salas: { relogiosPermitidos: [0, 5, 0.01], salasPorEndereco: 50, mensagensPorSegundo: 100000 } });
   await new Promise((ok) => { servidor = app.listen(0, "127.0.0.1", ok); });
   ligarTempoReal(servidor, app);
   base = `127.0.0.1:${servidor.address().port}`;
@@ -256,5 +256,51 @@ test("tapete: o oponente recebe só o nome, a partida não muda e nome estranho 
   a.ws.send(JSON.stringify({ tipo: "tapete", nome: null }));
   await b.esperar((m) => m.sala && b.msgs.at(-1).m.sala?.tapetes[0] === null);
   assert.equal(sala.partida.versao, versao);
+  a.ws.close(); b.ws.close();
+});
+
+test("velocidade do bot: muda só a espera, só contra o bot", async () => {
+  const criada = await pedir("POST", "/partidas", { modo: "bot", decks: ["KIMERA", "SPARK"], pessoa: 0 });
+  const c = conectar({ partida: criada.dados.id, jogador: 0 }), p = app.gerente.pegar(criada.dados.id);
+  await c.esperar((m) => m.tipo === "estado");
+  const manda = async (x, rapido) => {
+    x.msgs.length = 0;
+    x.ws.send(JSON.stringify({ tipo: "ritmoBot", rapido }));
+    x.ws.send(JSON.stringify({ tipo: "nada" })); // a resposta de erro mostra que a anterior já foi lida
+    return (await x.esperar((m) => m.tipo === "erro")).mensagem;
+  };
+  const versao = p.versao;
+  await manda(c, true);
+  assert.equal(p.botRapido, true);
+  await manda(c, "sim");
+  assert.equal(p.botRapido, false, "só vale true");
+  assert.equal(p.versao, versao);
+  const { c: [a, b] } = await novaSala();
+  a.ws.send(JSON.stringify({ tipo: "ritmoBot", rapido: true }));
+  assert.match((await a.esperar((m) => m.tipo === "erro")).mensagem, /desconhecido/);
+  for (const x of [c, a, b]) x.ws.close();
+});
+
+test("modo de parada e passar até chegam pela sala, e o oponente não fica sabendo", async () => {
+  const { c: [a, b], sala } = await novaSala();
+  const p = sala.partida;
+  const manda = async (msg) => {
+    a.msgs.length = 0;
+    a.ws.send(JSON.stringify(msg));
+    a.ws.send(JSON.stringify({ tipo: "nada" })); // a resposta de erro mostra que a anterior já foi lida
+    return (await a.esperar((m) => m.tipo === "erro")).mensagem;
+  };
+  await manda({ tipo: "parada", modo: "total" });
+  assert.deepEqual(p.modos, ["total", "auto"]);
+  assert.match(await manda({ tipo: "parada", modo: "nunca" }), /desconhecido/);
+  assert.match(await manda({ tipo: "passarAte", ate: "sempre" }), /desconhecido/);
+  // Na preparação há escolha obrigatória: o pedido de "turno" espera, e só quem pediu o vê.
+  b.msgs.length = 0;
+  a.msgs.length = 0;
+  a.ws.send(JSON.stringify({ tipo: "passarAte", ate: "turno", versao: p.versao }));
+  await a.esperar((m) => m.dados?.passando === "turno");
+  assert.equal(p.resposta(1).passando, null);
+  await new Promise((ok) => setTimeout(ok, 50));
+  for (const { bruto } of b.msgs) { assert.ok(!bruto.includes('"passando":"')); assert.ok(!bruto.includes('"modos"')); }
   a.ws.close(); b.ws.close();
 });

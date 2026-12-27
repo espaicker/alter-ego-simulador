@@ -3,7 +3,10 @@
  *   /ws?sala=CODIGO&token=TOKEN        partida online
  *   /ws?partida=ID&jogador=0           partida local ou contra o bot
  * Mensagens do cliente: { tipo: "jogada", versao, jogada } e { tipo: "desfazer" } (só contra o bot) e { tipo: "desistir" }
- * e { tipo: "tapete", nome } (só na sala online; nome da galeria ou null).
+ * e { tipo: "tapete", nome } (só na sala online; nome da galeria ou null)
+ * e { tipo: "parada", modo } e { tipo: "passarAte", ate, versao } (servidor/parada.js)
+ * e { tipo: "dropsSozinho", ligado }: repetir a última escolha de DROPs sem perguntar
+ * e { tipo: "ritmoBot", rapido } (só contra o bot).
  * Mensagens do servidor: { tipo: "estado", dados, sala? } e { tipo: "erro", mensagem }.
  */
 import { WebSocketServer } from "ws";
@@ -48,7 +51,11 @@ export function ligarTempoReal(server, app) {
         if (msg?.tipo === "jogada") alvo.jogar(msg.versao, msg.jogada ?? {});
         else if (msg?.tipo === "desfazer") alvo.desfazer();
         else if (msg?.tipo === "desistir") alvo.desistir();
+        else if (msg?.tipo === "parada") alvo.parar(msg.modo);
+        else if (msg?.tipo === "passarAte") alvo.passarAte(msg.ate, msg.versao);
+        else if (msg?.tipo === "dropsSozinho") alvo.repetirDrops(msg.ligado === true);
         else if (msg?.tipo === "tapete" && alvo.tapete) alvo.tapete(msg.nome);
+        else if (msg?.tipo === "ritmoBot" && alvo.ritmoBot) alvo.ritmoBot(msg.rapido === true);
         else throw new ErroMesa(400, "Tipo de mensagem desconhecido.");
       } catch (e) {
         if (!(e instanceof ErroMesa)) console.error(e);
@@ -69,6 +76,9 @@ function ligarSala(app, ws, q) {
   return {
     jogar: (versao, jogada) => sala.jogar(j, versao, jogada),
     desistir: () => sala.desistir(j),
+    parar: (modo) => sala.parar(j, modo),
+    repetirDrops: (ligado) => sala.repetirDrops(j, ligado),
+    passarAte: (ate, versao) => sala.passarAte(j, ate, versao),
     tapete: (nome) => sala.trocarTapete(j, nome),
     desfazer: () => { throw new ErroMesa(400, "Desfazer não vale em partida online."); },
     reenviar: () => enviar(ws, sala.mensagem(j)),
@@ -87,7 +97,11 @@ function ligarPartida(app, ws, q) {
   return {
     jogar: (versao, jogada) => p.jogar(j, versao, jogada),
     desistir: () => p.desistir(j),
+    parar: (modo) => p.parar(j, modo),
+    repetirDrops: (ligado) => p.repetirDrops(j, ligado),
+    passarAte: (ate, versao) => p.passarAte(j, ate, versao),
     desfazer: () => p.voltar(j),
+    ritmoBot: (rapido) => { p.botRapido = rapido; },
     reenviar: ouvir,
     sair: () => p.ouvintes.delete(ouvir),
   };

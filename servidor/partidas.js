@@ -6,11 +6,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { criarPartida, jogadasLegais, aplicar, visaoDe, atributo, mesma } from "../engine/jogo.js";
+import { criarPartida, jogadasLegais, aplicar, visaoDe, atributo, mesma, ordemImporta, pagamentoAutomatico } from "../engine/jogo.js";
 import { evento } from "../engine/nucleo.js";
 import { novoRegistro, anotar, encerrar } from "../engine/registro.js";
 import { implementada } from "../engine/cartas.js";
 import { criarAprendiz, carregarPesos } from "../bots/aprendiz.js";
+import { ATES, MODOS, ateVale, decidir, mesmosDrops, novoAte } from "./parada.js";
 import * as DECKS from "../sim/decks.js";
 
 export const PASTA_PARTIDAS = fileURLToPath(new URL("../partidas/", import.meta.url));
@@ -54,7 +55,13 @@ class Partida {
     this.espera = new Set();      // consultas aguardando nova versão
     this.ouvintes = new Set();    // conexões (WebSocket) avisadas a cada mudança
     this.juntando = false;        // dentro de `juntar`: o aviso sai uma vez só, no fim
-    this.timer = null;
+    this.botRapido = false;       // espera um quarto do tempo antes de cada jogada; não muda o que ele joga
+    this.modos = ["auto", "auto"]; // quando a mesa para para cada pessoa (parada.js)
+    this.ate = [null, null];       // "passar até…" pedido por cada uma
+    this.dropsSozinho = [false, false]; // repetir a última escolha de DROPs sem perguntar
+    this.ultimosDrops = [null, null];   // cores escolhidas por cada um da última vez
+    this.perguntarDrops = false;        // depois de Desfazer, pergunta: quem voltou quer escolher
+    this.timer = null;             // a jogada do bot ou, no online, um passe automático à espera
     this.arquivo = null;
     this.mexida = Date.now();
     this.bot = modo === "bot" ? criarAprendiz(carregarPesos(), { semente: semente + 7, variacao: gerente.variacaoBot }) : null;
@@ -64,13 +71,16 @@ class Partida {
 
   /** Resposta para um jogador: só a visão dele, nunca o estado completo. */
   resposta(j) {
-    const s = this.s, atributos = {}, visao = visaoDe(s, j);
+    const s = this.s, atributos = {}, visao = visaoDe(s, j), jogadas = jogadasLegais(s, j);
     visao.eventos = visao.eventos.filter((e) => e.n >= this.desde);
     for (const p of s.jogadores) for (const i of p.anexos) atributos[i] = atributo(s, i);
     return {
       id: this.id, modo: this.modo, jogador: j, versao: this.versao, vez: vezDe(s), pessoas: this.pessoas,
-      visao, jogadas: jogadasLegais(s, j), atributos,
+      visao, jogadas, atributos,
       podeDesfazer: this.modo === "bot" && !s.fim && this.desfazer.length > 0,
+      passando: this.ate[j]?.tipo ?? null,
+      ultimosDrops: this.ultimosDrops[j],
+      pagarSozinho: this.pagarSozinho(j, jogadas),
       gravada: this.arquivo ? this.arquivo.split(/[\\/]/).pop() : null,
     };
   }
@@ -86,7 +96,7 @@ class Partida {
     let legal = jogadasLegais(this.s, j).find((a) => mesma(a, jogada));
     if (!legal) throw new ErroMesa(409, "Essa jogada não está entre as jogadas legais agora.");
     if (!jogada.pagamento && legal.pagamento) { const { pagamento, ...semCores } = legal; legal = semCores; } // quem não escolheu deixa o motor escolher
-    if (this.modo === "bot") this.desfazer.push({ s: this.s, acoes: this.registro.acoes.length });
+    if (this.modo === "bot") this.desfazer.push(this.ponto());
     this.juntar(() => { this.executar(j, legal); this.seguir(); });
     return this.resposta(j);
   }
@@ -99,12 +109,27 @@ class Partida {
     if (!ultimo) throw new ErroMesa(409, "Nada para desfazer.");
     clearTimeout(this.timer); this.timer = null;
     this.s = ultimo.s;
+    this.ultimosDrops = ultimo.ultimosDrops ?? [null, null];
+    this.perguntarDrops = true;
+    this.ate = [null, null];
     this.registro.acoes.length = ultimo.acoes;
     this.juntar(() => { this.mudou(); this.seguir(); });
     return this.resposta(j);
   }
 
+  /** { quantidade: cores } que o motor usaria em cada custo com mais de um jeito de pagar. */
+  pagarSozinho(j, jogadas) {
+    const custos = new Set(jogadas.filter((a) => a.pagamento).map((a) => Object.values(a.pagamento).reduce((x, y) => x + y, 0)));
+    return Object.fromEntries([...custos].map((n) => [n, pagamentoAutomatico(this.s, j, n)]));
+  }
+
+  /** O que Desfazer precisa para voltar a este ponto. */
+  ponto() { return { s: this.s, acoes: this.registro.acoes.length, ultimosDrops: this.ultimosDrops }; }
+
   executar(j, jogada) {
+    if (this.s.pendente?.tipo === "drops") this.ultimosDrops = this.ultimosDrops.map((x, k) => (k === j ? this.s.pendente.opcoes[jogada.opcao].cores : x));
+    this.perguntarDrops = false;
+    clearTimeout(this.timer); this.timer = null; // quem decidiu antes do passe automático dispensa a espera
     this.s = aplicar(this.s, j, jogada);
     anotar(this.registro, j, jogada);
     if (this.s.fim) this.gravar();
@@ -116,12 +141,13 @@ class Partida {
    * Avisar a cada passe mostraria estados que ninguém chega a decidir.
    */
   juntar(fazer) {
-    const versao = this.versao;
+    const versao = this.versao, desde = this.desde;
     this.desde = this.s.proximoEvento;
     this.juntando = true;
     try { fazer(); } finally {
       this.juntando = false;
       if (this.versao !== versao) this.avisar();
+      else this.desde = desde; // nada aconteceu: quem se ligar agora ainda recebe os últimos eventos
     }
   }
 
@@ -157,14 +183,67 @@ class Partida {
     this.encerrar(j, "desistencia");
   }
 
-  /** Passa sozinho quando a pessoa só pode passar; no modo bot, agenda a jogada do bot. */
+  /** Troca o modo de parada. No mesmo aparelho vale para os dois lados. */
+  parar(j, modo) {
+    this.conferirJogador(j);
+    if (!MODOS.includes(modo)) throw new ErroMesa(400, "Modo de parada desconhecido.");
+    this.modos = this.modos.map((m, k) => (k === j || this.modo === "local" ? modo : m));
+    this.retomar();
+  }
+
+  /** Vale a partir da próxima escolha: ligar no meio de uma não responde por quem está olhando para ela. */
+  repetirDrops(j, ligado) {
+    this.conferirJogador(j);
+    this.dropsSozinho = this.dropsSozinho.map((x, k) => (k === j || this.modo === "local" ? ligado : x));
+  }
+
+  /** Escolha que a mesa pode responder pela pessoa: ordem de gatilhos iguais e, se ela quis, os DROPs de sempre. */
+  respostaPronta(j) {
+    const pend = this.s.pendente;
+    if (pend?.tipo === "ordemGatilhos" && !ordemImporta(this.s)) return { tipo: "escolher", opcao: 0 };
+    if (pend?.tipo !== "drops" || !this.dropsSozinho[j] || this.perguntarDrops) return null;
+    const opcao = mesmosDrops(pend.opcoes, this.ultimosDrops[j]);
+    return opcao < 0 ? null : { tipo: "escolher", opcao };
+  }
+
+  /** "Passar até…": `tipo` é "resposta", "turno" ou null (cancela). `versao` é a que a pessoa estava vendo. */
+  passarAte(j, tipo, versao) {
+    this.conferirJogador(j);
+    if (tipo !== null && !ATES.includes(tipo)) throw new ErroMesa(400, "Pedido de passar desconhecido.");
+    if (this.s.fim) return;
+    const v0 = this.versao, antes = this.ponto(), viu = versao === v0;
+    this.ate[j] = tipo && novoAte(tipo, this.s, j, viu);
+    const jogadas = viu && tipo && vezDe(this.s) === j ? jogadasLegais(this.s, j) : [], passar = jogadas.find((a) => a.tipo === "passar");
+    if (this.modo === "bot") this.desfazer.push(antes);
+    // O primeiro passe é um clique da pessoa: sai na hora, sem a espera do online.
+    if (passar) this.juntar(() => { this.executar(j, passar); this.seguir(); });
+    else this.retomar();
+    if (this.versao === v0) { if (this.modo === "bot") this.desfazer.pop(); this.avisar(); }
+  }
+
+  /** O jeito de parar mudou: refaz a decisão de quem está com a vez. A jogada do bot, se agendada, continua. */
+  retomar() {
+    if (this.modo !== "bot") { clearTimeout(this.timer); this.timer = null; }
+    this.juntar(() => this.seguir());
+  }
+
+  /** Passa por quem não quer parar (parada.js); no modo bot, agenda a jogada do bot. */
   seguir() {
     for (let guarda = 0; guarda < 100000; guarda++) {
+      this.ate = this.ate.map((a, k) => (ateVale(a, this.s, k) ? a : null));
       const j = vezDe(this.s);
       if (j === null || this.timer) return;
       const jogadas = jogadasLegais(this.s, j);
       if (this.pessoas[j]) {
-        if (jogadas.length === 1 && jogadas[0].tipo === "passar") { this.executar(j, jogadas[0]); continue; }
+        const pronta = this.respostaPronta(j);
+        if (pronta) { this.executar(j, pronta); continue; }
+        const { passa, ate } = decidir({ modo: this.modos[j], ate: this.ate[j] }, this.s, j, jogadas);
+        this.ate[j] = ate;
+        if (!passa) return;
+        const passar = jogadas.find((a) => a.tipo === "passar"), [min, max] = this.g.atrasoPasse;
+        if (this.modo !== "online" || !max) { this.executar(j, passar); continue; }
+        // Passar na hora contaria ao oponente que esta pessoa não tem Reação: espera um tempo sorteado (fora do sorteio da partida).
+        this.timer = setTimeout(() => { this.timer = null; this.juntar(() => { this.executar(j, passar); this.seguir(); }); }, min + Math.random() * (max - min));
         return;
       }
       if (jogadas.length === 1) { this.executar(j, jogadas[0]); continue; }
@@ -175,7 +254,7 @@ class Partida {
           catch (e) { console.error(`Partida ${this.id}: erro na jogada do bot`, e); return; }
           this.seguir();
         });
-      }, this.g.atrasoBot);
+      }, this.g.atrasoBot / (this.botRapido ? 4 : 1));
       return;
     }
     throw new Error("A partida não sai do lugar.");
@@ -205,8 +284,8 @@ class Partida {
 }
 
 export class Gerente {
-  constructor({ atrasoBot = 800, pastaPartidas = PASTA_PARTIDAS, variacaoBot = 0.3, horasGuardar = 6 } = {}) {
-    Object.assign(this, { atrasoBot, pastaPartidas, variacaoBot, horasGuardar });
+  constructor({ atrasoBot = 800, atrasoPasse = [600, 1800], pastaPartidas = PASTA_PARTIDAS, variacaoBot = 0.3, horasGuardar = 6 } = {}) {
+    Object.assign(this, { atrasoBot, atrasoPasse, pastaPartidas, variacaoBot, horasGuardar });
     this.partidas = new Map();
     this.limpeza = setInterval(() => this.limpar(), 10 * 60 * 1000);
     this.limpeza.unref?.();

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Carta } from "./Carta.jsx";
+import { semMovimento } from "./config.js";
 import { dadosInst } from "./textos.js";
 
 /** A mão de quem olha. No computador, um leque; no celular, uma fileira que rola (com o dedo, a barrinha ou os botões). */
@@ -23,7 +24,7 @@ export function Mao({ ctx, mao, jogadasDe, abrir, focar }) {
   const andar = (cartas) => {
     const el = fileira.current, [a, b] = el.children; // distância entre duas cartas vizinhas
     const de = el.scrollLeft, fim = Math.min(rola.ate, Math.max(0, (destino.current ?? de) + cartas * (b.offsetLeft - a.offsetLeft)));
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.scrollLeft = fim; return; }
+    if (semMovimento()) { el.scrollLeft = fim; return; }
     const inicio = performance.now();
     destino.current = fim;
     const passo = (agora) => {
@@ -40,8 +41,10 @@ export function Mao({ ctx, mao, jogadasDe, abrir, focar }) {
     <div className="mao-area">
       <div className="mao" ref={fileira} onScroll={medir} onPointerDown={parar} onWheel={parar}>
         {mao.map((i, k) => (
-          <div key={i} className="mao-slot" style={{ "--giro": `${(k - meio) * 2}deg`, "--desce": Math.abs(k - meio) * 2 }}>
-            <Carta id={`c-${i}`} dados={dadosInst(ctx, i)} classe="mao-carta" clicavel marcada={jogadasDe(i).length > 0} onClick={() => abrir(i)} onFoco={focar} />
+          <div key={i} className="mao-slot" onBlur={() => focar(null)}
+            onFocus={(e) => { if (e.target.matches(":focus-visible")) focar(ctx.v.cartas[i].id, { clientX: e.target.getBoundingClientRect().x }); }}
+            style={{ "--giro": `${(k - meio) * 2}deg`, "--desce": Math.abs(k - meio) * 2 }}>
+            <Carta id={`c-${i}`} dados={dadosInst(ctx, i)} classe="mao-carta" clicavel marcada={jogadasDe(i).length > 0} onClick={(e) => abrir(i, !e)} onFoco={focar} />
           </div>
         ))}
       </div>

@@ -67,6 +67,17 @@ export function virar(s, j, carta, ativo) {
 /** Ativa o primeiro DROP desativado da cor. */
 export const ativarDropDaCor = (s, j, cor) => virar(s, j, `D${s.jogadores[j].drops.findIndex((d) => !d.ativo && d.cor === cor)}`, true);
 
+/** Como o motor paga n DROPs de qualquer cor quando ninguém escolhe: um de cada vez, da cor que tem mais DROPs ativos. */
+export function pagamentoAutomatico(s, j, n) {
+  const conta = {}, pag = {};
+  for (const d of s.jogadores[j].drops) if (d.ativo) conta[d.cor] = (conta[d.cor] ?? 0) + 1;
+  for (let k = 0; k < n; k++) {
+    const c = Object.keys(conta).sort((a, b) => conta[b] - conta[a])[0];
+    conta[c]--; pag[c] = (pag[c] ?? 0) + 1;
+  }
+  return pag;
+}
+
 /**
  * Desativa n DROPs. `pagamento` ({ cor: n }) é a escolha do jogador. Sem cor e sem escolha,
  * paga com a cor que tem mais DROPs ativos, um de cada vez, para não gastar a cor que está acabando.
@@ -79,16 +90,8 @@ export function pagarDrops(s, j, n, cor, pagamento) {
     return;
   }
   if (!cor && n) {
-    const ativos = s.jogadores[j].drops.filter((d) => d.ativo);
-    if (ativos.length < n) throw new Error("DROPs ativos insuficientes.");
-    const conta = {};
-    for (const d of ativos) conta[d.cor] = (conta[d.cor] ?? 0) + 1;
-    const pag = {};
-    for (let k = 0; k < n; k++) {
-      const c = Object.keys(conta).sort((a, b) => conta[b] - conta[a])[0];
-      conta[c]--; pag[c] = (pag[c] ?? 0) + 1;
-    }
-    return pagarDrops(s, j, n, null, pag);
+    if (dropsAtivos(s, j) < n) throw new Error("DROPs ativos insuficientes.");
+    return pagarDrops(s, j, n, null, pagamentoAutomatico(s, j, n));
   }
   const lista = s.jogadores[j].drops.flatMap((d, k) => (d.ativo && (!cor || d.cor === cor) ? [`D${k}`] : []));
   if (lista.length < n) throw new Error("DROPs ativos insuficientes.");

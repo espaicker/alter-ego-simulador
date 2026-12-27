@@ -122,6 +122,10 @@ class Sala {
     this.partida.jogar(j, versao, jogada); // valida versão e legalidade; o aviso sai por mudou()
   }
 
+  parar(j, modo) { this.partida?.parar(j, modo); }
+  repetirDrops(j, ligado) { this.partida?.repetirDrops(j, ligado); }
+  passarAte(j, ate, versao) { this.partida?.passarAte(j, ate, versao); }
+
   /** Só o nome passa. Quem sabe quais tapetes existem é a tela, que ignora nome desconhecido. */
   trocarTapete(j, nome) {
     if (nome !== null && !(typeof nome === "string" && /^[a-z]{1,20}$/.test(nome))) throw new ErroMesa(400, "Nome de tapete inválido.");

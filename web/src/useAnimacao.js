@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FILA_LONGA, avancar, duracaoDe, passosDe, quieto } from "./animacao.js";
+import { ritmoBase, semMovimento } from "./config.js";
 import { somDoPasso, tocar } from "./sons.js";
 import { ABRE_ESPACO, voosDe, medirOrigem } from "./Voos.jsx";
 
 /** Passos em que a tela já mostra o estado novo: quem se mexe é a própria carta, no lugar dela, ou as vizinhas abrem espaço. */
 const NO_LUGAR = new Set(["anexar", "desativar", "reativar", "ataque", "fim", ...ABRE_ESPACO]);
-const parado = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const semAnimacao = () => document.hidden || parado();
+const semAnimacao = () => document.hidden || semMovimento();
 
 /**
  * Recebe os estados do servidor e devolve o que a mesa mostra. Eventos novos entram na fila, um passo de cada vez;
@@ -37,7 +37,7 @@ export function useAnimacao(cartas, nova) {
     const som = somDoPasso(passo, antes.visao.fase, c.anterior);
     if (som) tocar(som);
     c.anterior = passo;
-    setTela({ etapa: 0, passo, antes, depois, dados: antes, ritmo: c.rapido ? 0.5 : 1 });
+    setTela({ etapa: 0, passo, antes, depois, dados: antes, ritmo: Math.max(0.3, ritmoBase() * (c.rapido ? 0.5 : 1)) });
   };
 
   const receber = (dados) => {
@@ -55,7 +55,7 @@ export function useAnimacao(cartas, nova) {
     else if (dados.jogador !== c.mostrado.jogador || ate < anterior || novos.length !== ate - anterior) return mostrar(dados);
     else if (semAnimacao()) {
       // Sem movimento, os sons continuam: cada um uma vez.
-      if (parado() && !document.hidden) new Set(passosDe(novos).map((p, k, l) => somDoPasso(p, c.mostrado.visao.fase, l[k - 1]))).forEach((s) => s && tocar(s));
+      if (!document.hidden) new Set(passosDe(novos).map((p, k, l) => somDoPasso(p, c.mostrado.visao.fase, l[k - 1]))).forEach((s) => s && tocar(s));
       return mostrar(dados);
     }
     const parada = !c.fila.length;
