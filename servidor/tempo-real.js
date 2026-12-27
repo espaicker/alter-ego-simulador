@@ -2,7 +2,8 @@
  * WebSocket da mesa (biblioteca ws). A cada mudança, cada jogador recebe só a visão dele.
  *   /ws?sala=CODIGO&token=TOKEN        partida online
  *   /ws?partida=ID&jogador=0           partida local ou contra o bot
- * Mensagens do cliente: { tipo: "jogada", versao, jogada } e { tipo: "desfazer" } (só contra o bot).
+ * Mensagens do cliente: { tipo: "jogada", versao, jogada } e { tipo: "desfazer" } (só contra o bot) e { tipo: "desistir" }
+ * e { tipo: "tapete", nome } (só na sala online; nome da galeria ou null).
  * Mensagens do servidor: { tipo: "estado", dados, sala? } e { tipo: "erro", mensagem }.
  */
 import { WebSocketServer } from "ws";
@@ -46,6 +47,8 @@ export function ligarTempoReal(server, app) {
       try {
         if (msg?.tipo === "jogada") alvo.jogar(msg.versao, msg.jogada ?? {});
         else if (msg?.tipo === "desfazer") alvo.desfazer();
+        else if (msg?.tipo === "desistir") alvo.desistir();
+        else if (msg?.tipo === "tapete" && alvo.tapete) alvo.tapete(msg.nome);
         else throw new ErroMesa(400, "Tipo de mensagem desconhecido.");
       } catch (e) {
         if (!(e instanceof ErroMesa)) console.error(e);
@@ -65,6 +68,8 @@ function ligarSala(app, ws, q) {
   sala.conectar(j, ws);
   return {
     jogar: (versao, jogada) => sala.jogar(j, versao, jogada),
+    desistir: () => sala.desistir(j),
+    tapete: (nome) => sala.trocarTapete(j, nome),
     desfazer: () => { throw new ErroMesa(400, "Desfazer não vale em partida online."); },
     reenviar: () => enviar(ws, sala.mensagem(j)),
     sair: () => sala.desconectar(j, ws),
@@ -81,6 +86,7 @@ function ligarPartida(app, ws, q) {
   ouvir();
   return {
     jogar: (versao, jogada) => p.jogar(j, versao, jogada),
+    desistir: () => p.desistir(j),
     desfazer: () => p.voltar(j),
     reenviar: ouvir,
     sair: () => p.ouvintes.delete(ouvir),

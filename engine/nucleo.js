@@ -1,11 +1,26 @@
 /** Consultas e mudanças básicas de estado. Nada aqui decide fluxo de turno. */
 import { CARTAS, COMPORTAMENTO } from "./cartas.js";
+import { embaralhar } from "./rng.js";
 
 export const outro = (j) => 1 - j;
 export const inst = (s, i) => s.cartas[i];
 export const dadosDe = (s, i) => CARTAS.get(s.cartas[i].id);
 export const compDe = (s, i) => COMPORTAMENTO[s.cartas[i].id];
 export const registrar = (s, texto) => { s.historico.push(texto); };
+/**
+ * Evento estruturado, para a mesa animar o que aconteceu. Não muda regra nenhuma. `n` só cresce.
+ * `carta` é o número da instância, "AE0"/"AE1" (Alter Ego do jogador) ou "D0", "D1"... (posição do DROP na fileira do jogador).
+ *   embaralhar { jogador, zona }             comprar   { jogador, carta }: só quem comprou vê a carta
+ *   jogar      { jogador, carta, de }        exumar    { jogador, carta, para }: saiu do descarte
+ *   anexar     { jogador, carta }            desanexar { jogador, carta, para }
+ *   descartar  { jogador, carta, de, destruida? }   tatica { jogador, carta }
+ *   drop       { jogador, carta, cor }       desativar, reativar { jogador, carta }
+ *   ataque     { jogador, alvo }: o Alter Ego vira junto, sem um "desativar" à parte
+ *   dano       { jogador, valor, fonte }     fim       { vencedor }: null no empate
+ * Zonas de `de` e `para`: deck, mao, pilha, descarte, campo, anexos.
+ * `soVe` = único jogador que pode ver a carta; visaoDe tira o campo e troca a carta por null para o outro.
+ */
+export function evento(s, tipo, dados) { s.eventos.push({ n: s.proximoEvento++, tipo, ...dados }); }
 export const nomeJ = (s, j) => `${CARTAS.get(s.jogadores[j].alterEgo).name} (J${j + 1})`;
 export const ehDefensiva = (c) => c.subtype === "defensiva";
 export const ehOfensiva = (c) => c.subtype === "ofensiva";
@@ -41,6 +56,17 @@ export function formasDePagar(s, j, n) {
 /** Texto curto de um pagamento: "1 Roxo + 1 Amarelo". */
 export const textoPagamento = (pag) => Object.entries(pag).map(([c, q]) => `${q} ${c}`).join(" + ");
 
+/** Ativa ou desativa uma carta do campo de j: instância, "AE0"/"AE1" ou "D0" (DROP). Só há evento se ela mudou. */
+export function virar(s, j, carta, ativo) {
+  const p = s.jogadores[j];
+  const alvo = typeof carta === "number" ? inst(s, carta) : carta.startsWith("AE") ? p : p.drops[Number(carta.slice(1))];
+  if (alvo.ativo === ativo) return;
+  alvo.ativo = ativo;
+  evento(s, ativo ? "reativar" : "desativar", { jogador: j, carta });
+}
+/** Ativa o primeiro DROP desativado da cor. */
+export const ativarDropDaCor = (s, j, cor) => virar(s, j, `D${s.jogadores[j].drops.findIndex((d) => !d.ativo && d.cor === cor)}`, true);
+
 /**
  * Desativa n DROPs. `pagamento` ({ cor: n }) é a escolha do jogador. Sem cor e sem escolha,
  * paga com a cor que tem mais DROPs ativos, um de cada vez, para não gastar a cor que está acabando.
@@ -64,9 +90,9 @@ export function pagarDrops(s, j, n, cor, pagamento) {
     }
     return pagarDrops(s, j, n, null, pag);
   }
-  const lista = s.jogadores[j].drops.filter((d) => d.ativo && (!cor || d.cor === cor));
+  const lista = s.jogadores[j].drops.flatMap((d, k) => (d.ativo && (!cor || d.cor === cor) ? [`D${k}`] : []));
   if (lista.length < n) throw new Error("DROPs ativos insuficientes.");
-  lista.slice(0, n).forEach((d) => { d.ativo = false; });
+  lista.slice(0, n).forEach((d) => virar(s, j, d, false));
   // Tributo Vital: cada DROP que um oponente desativar tira 1 de Vida dele.
   if (n) for (const e of s.efeitos) if (e.tipo === "tributo" && e.ctrl !== j)
     s.gatilhos.push({ ctrl: e.ctrl, fonte: e.fonte, nome: "tributo", ops: [["perderVida", "oponentes", n]] });
@@ -101,24 +127,39 @@ export function crescer(s, j, evento) {
     }
 }
 
-export function perderVida(s, j, n, ctrl) {
+/** Tira a Vida e avisa a mesa. fonte = carta que causou, ou "AE" para o Alter Ego de ctrl. */
+export function tirarVida(s, j, n, ctrl, fonte) {
   s.jogadores[j].vida -= n;
+  if (n > 0) evento(s, "dano", { jogador: j, valor: n, fonte: fonte === "AE" ? `AE${ctrl}` : fonte });
+}
+export function perderVida(s, j, n, ctrl, fonte) {
+  tirarVida(s, j, n, ctrl, fonte);
   if (ctrl !== j) s.jogadores[ctrl].causouPerda = true;
   if (ctrl !== j && n > 0) crescer(s, ctrl, "oponentePerde"); // Parasita Voraz
   registrar(s, `${nomeJ(s, j)} perde ${n} de Vida (${s.jogadores[j].vida}).`);
 }
 
-export function comprar(s, j, n, porEfeito) {
+export function embaralharDeck(s, j) {
+  embaralhar(s, s.jogadores[j].deck);
+  evento(s, "embaralhar", { jogador: j, zona: "deck" });
+}
+/** Leva até n cartas do topo do deck para a mão e devolve quantas foram. Não é "comprar por efeito": não dispara nada. */
+export function puxar(s, j, n) {
   const p = s.jogadores[j];
+  let q = 0;
+  for (; q < n && p.deck.length; q++) {
+    const carta = p.deck.shift();
+    p.mao.push(carta);
+    evento(s, "comprar", { jogador: j, carta, soVe: j });
+  }
+  return q;
+}
+export function comprar(s, j, n, porEfeito) {
   if (porEfeito && s.efeitos.some((e) => e.tipo === "semCompraEfeito" && e.ctrl !== j)) {
     registrar(s, `${nomeJ(s, j)} não pode comprar cartas por efeitos.`);
     return;
   }
-  let q = 0;
-  for (; q < n; q++) {
-    if (!p.deck.length) break; // por efeito, deck vazio só não compra
-    p.mao.push(p.deck.shift());
-  }
+  const q = puxar(s, j, n); // por efeito, deck vazio só não compra
   if (!q) return;
   registrar(s, `${nomeJ(s, j)} compra ${q}.`);
   if (porEfeito) {
@@ -145,33 +186,41 @@ export function descartarTopoDe(s, j, n, ctrl) {
   return lista;
 }
 
-/** Tira a carta de onde estiver e limpa dano e bônus. */
+/** Tira a carta de onde estiver e limpa dano e bônus. Devolve a zona de onde saiu ("pilha" se não estava em nenhuma outra). */
 export function retirar(s, i) {
   const k = inst(s, i), p = s.jogadores[k.dono];
   const eraTatica = p.campo.includes(i);
+  let de = "pilha";
   for (const z of ["deck", "mao", "descarte", "campo", "anexos"]) {
     const x = p[z].indexOf(i);
-    if (x >= 0) p[z].splice(x, 1);
+    if (x >= 0) { p[z].splice(x, 1); de = z; }
   }
   Object.assign(k, { ativo: true, bonus: 0, bonusTurno: 0, dano: 0, presa: false }); // saiu: vira outro objeto (C1)
   delete k.turnoAnexo;
   if (eraTatica) s.jogadores.forEach((q, j) => q.campo.forEach((t) => disparar(s, j, t, "aoTaticaSair")));
+  return de;
 }
-export function mover(s, i, zona, topo = false) {
-  retirar(s, i);
-  const z = s.jogadores[inst(s, i).dono][zona];
+/** `extra` entra no evento `descartar` (destruir avisa que a carta foi destruída). */
+export function mover(s, i, zona, topo = false, extra) {
+  const de = retirar(s, i), jogador = inst(s, i).dono, z = s.jogadores[jogador][zona];
   if (topo) z.unshift(i); else z.push(i);
+  if (de === "anexos") evento(s, "desanexar", { jogador, carta: i, para: zona });
+  if (de === "descarte") evento(s, "exumar", { jogador, carta: i, para: zona });
+  if (de === "deck" && zona === "mao") evento(s, "comprar", { jogador, carta: i, soVe: jogador });
+  if (zona === "descarte") evento(s, "descartar", { jogador, carta: i, de, ...extra });
 }
 export function destruir(s, i) {
   registrar(s, `${dadosDe(s, i).name} é destruída.`);
-  mover(s, i, "descarte");
+  mover(s, i, "descarte", false, { destruida: true });
   disparar(s, inst(s, i).dono, i, "aoDestruir");
 }
 /** Anexa ao Alter Ego de j sem passar pela pilha (cartas que mandam "anexe ... do seu descarte"). */
 export function anexar(s, j, i) {
-  retirar(s, i);
+  const de = retirar(s, i);
   s.jogadores[j].anexos.push(i);
   inst(s, i).turnoAnexo = s.turno;
+  if (de === "descarte") evento(s, "exumar", { jogador: j, carta: i, para: "anexos" });
+  evento(s, "anexar", { jogador: j, carta: i });
   registrar(s, `${dadosDe(s, i).name} é anexada a ${nomeJ(s, j)}.`);
   disparar(s, j, i, "aoAnexar");
 }

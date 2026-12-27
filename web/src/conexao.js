@@ -20,7 +20,8 @@ export const tokens = {
   guardar: (codigo, j, token) => localStorage.setItem(`alterego-sala-${codigo}-${j}`, token),
 };
 
-export function useConexao(endereco) {
+/** `aoReceber(dados)` é chamado a cada estado, na ordem (a tela pode juntar dois num desenho só; a fila de animações não pode). */
+export function useConexao(endereco, aoReceber) {
   const [dados, setDados] = useState(null);
   const [sala, setSala] = useState(null);
   const [erro, setErro] = useState(null);
@@ -28,6 +29,8 @@ export function useConexao(endereco) {
   const [conectado, setConectado] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const ws = useRef(null);
+  const ouvir = useRef(null);
+  ouvir.current = aoReceber;
   const chave = JSON.stringify(endereco);
 
   useEffect(() => {
@@ -40,6 +43,7 @@ export function useConexao(endereco) {
         const msg = JSON.parse(ev.data);
         if (msg.tipo === "estado") {
           setDados(msg.dados);
+          ouvir.current?.(msg.dados);
           if (msg.sala) setSala({ ...msg.sala, recebido: Date.now() });
           setEnviando(false);
           setErro(null);
@@ -71,5 +75,7 @@ export function useConexao(endereco) {
     dados, sala, erro, fatal, conectado, enviando, setErro,
     enviar: (jogada) => { if (!enviando && dados && mandar({ tipo: "jogada", versao: dados.versao, jogada })) setEnviando(true); },
     desfazer: () => mandar({ tipo: "desfazer" }),
+    desistir: () => mandar({ tipo: "desistir" }),
+    tapete: (nome) => mandar({ tipo: "tapete", nome }),
   };
 }

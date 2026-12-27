@@ -29,6 +29,7 @@ class Sala {
     this.tokens = [novoToken(), null];
     this.partida = null;
     this.conexoes = [new Set(), new Set()];
+    this.tapetes = [null, null];          // nome do tapete da galeria de cada lado; só enfeite
     this.prazoVolta = [null, null];       // quando quem caiu perde (ms)
     this.timerVolta = [null, null];
     this.relogio = relogio ? { restante: [relogio * 60000, relogio * 60000], de: null, desde: 0, timer: null } : null;
@@ -79,7 +80,7 @@ class Sala {
   /** O que o jogador j recebe: a visão dele da partida e o estado público da sala. */
   mensagem(j) {
     const conectados = this.conexoes.map((c) => c.size > 0);
-    const sala = { codigo: this.codigo, jogador: j, completa: !!this.tokens[1], conectados, prazoVolta: this.prazoVolta, agora: Date.now() };
+    const sala = { codigo: this.codigo, jogador: j, completa: !!this.tokens[1], conectados, prazoVolta: this.prazoVolta, tapetes: this.tapetes, agora: Date.now() };
     if (this.relogio) {
       const r = this.relogio, restante = [...r.restante];
       if (r.de !== null) restante[r.de] = Math.max(0, restante[r.de] - (Date.now() - r.desde));
@@ -119,6 +120,19 @@ class Sala {
   jogar(j, versao, jogada) {
     if (!this.partida) throw new ErroMesa(409, "A partida começa quando o oponente entrar.");
     this.partida.jogar(j, versao, jogada); // valida versão e legalidade; o aviso sai por mudou()
+  }
+
+  /** Só o nome passa. Quem sabe quais tapetes existem é a tela, que ignora nome desconhecido. */
+  trocarTapete(j, nome) {
+    if (nome !== null && !(typeof nome === "string" && /^[a-z]{1,20}$/.test(nome))) throw new ErroMesa(400, "Nome de tapete inválido.");
+    if (this.tapetes[j] === nome) return;
+    this.tapetes[j] = nome;
+    this.enviarTodos();
+  }
+
+  desistir(j) {
+    if (!this.partida) throw new ErroMesa(409, "A partida ainda não começou.");
+    this.partida.desistir(j);
   }
 
   fechar() {

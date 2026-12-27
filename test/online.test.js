@@ -229,3 +229,32 @@ test("mesa local e contra o bot também andam pelo WebSocket", async () => {
   assert.equal(await bot.fechado, 4003, "o lado do bot não aceita pessoa");
   c.ws.close();
 });
+
+test("desistir: quem desiste perde, a partida é gravada e a gravação se repete", async () => {
+  const { c: [a, b] } = await novaSala();
+  await b.esperar((m) => m.tipo === "estado" && m.dados);
+  b.ws.send(JSON.stringify({ tipo: "desistir" }));
+  const fim = await a.esperar((m) => m.dados?.visao.fim);
+  assert.deepEqual(fim.dados.visao.fim, { vencedor: 0, motivo: "desistencia" });
+  const r = JSON.parse(readFileSync(join(pasta, fim.dados.gravada), "utf8"));
+  assert.equal(r.motivo, "desistencia");
+  repetir(r);
+  a.ws.close(); b.ws.close();
+});
+
+test("tapete: o oponente recebe só o nome, a partida não muda e nome estranho é recusado", async () => {
+  const { c: [a, b], sala } = await novaSala();
+  const versao = sala.partida.versao;
+  a.ws.send(JSON.stringify({ tipo: "tapete", nome: "brasa" }));
+  assert.deepEqual((await b.esperar((m) => m.sala?.tapetes[0] === "brasa")).sala.tapetes, ["brasa", null]);
+  for (const nome of ["url(http://x)", "data:image/png;base64,AA", 7, undefined]) {
+    a.msgs.length = 0;
+    a.ws.send(JSON.stringify({ tipo: "tapete", nome }));
+    assert.match((await a.esperar((m) => m.tipo === "erro")).mensagem, /tapete inválido/);
+  }
+  assert.deepEqual(sala.tapetes, ["brasa", null]);
+  a.ws.send(JSON.stringify({ tipo: "tapete", nome: null }));
+  await b.esperar((m) => m.sala && b.msgs.at(-1).m.sala?.tapetes[0] === null);
+  assert.equal(sala.partida.versao, versao);
+  a.ws.close(); b.ws.close();
+});

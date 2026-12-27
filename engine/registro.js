@@ -32,8 +32,8 @@ export function repetir(r, aoDecidir) {
       throw e;
     }
   }
-  // Abandono e tempo encerram pela mesa, não pelas regras: a repetição para antes do fim.
-  const pelaMesa = r.motivo === "abandono" || r.motivo === "tempo";
+  // Abandono, tempo e desistência encerram pela mesa, não pelas regras: a repetição para antes do fim.
+  const pelaMesa = ["abandono", "tempo", "desistencia"].includes(r.motivo);
   if (r.vencedor !== undefined && !pelaMesa && s.fim?.vencedor !== r.vencedor) throw new Error("O resultado não bate com o registro.");
   return s;
 }

@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { criarPartida, jogadasLegais, aplicar, visaoDe, atributo, mesma } from "../engine/jogo.js";
+import { evento } from "../engine/nucleo.js";
 import { novoRegistro, anotar, encerrar } from "../engine/registro.js";
 import { implementada } from "../engine/cartas.js";
 import { criarAprendiz, carregarPesos } from "../bots/aprendiz.js";
@@ -48,23 +49,27 @@ class Partida {
     this.s = criarPartida(decks, semente);
     this.registro = novoRegistro(decks, semente, this.pessoas);
     this.versao = 0;
+    this.desde = 1;               // primeiro evento da última mudança: a mesa só recebe os dali em diante
     this.desfazer = [];           // estados antes de cada decisão da pessoa (só contra o bot)
     this.espera = new Set();      // consultas aguardando nova versão
     this.ouvintes = new Set();    // conexões (WebSocket) avisadas a cada mudança
+    this.juntando = false;        // dentro de `juntar`: o aviso sai uma vez só, no fim
     this.timer = null;
     this.arquivo = null;
     this.mexida = Date.now();
     this.bot = modo === "bot" ? criarAprendiz(carregarPesos(), { semente: semente + 7, variacao: gerente.variacaoBot }) : null;
-    this.seguir();
+    this.juntar(() => this.seguir());
+    this.desde = 1; // a primeira mensagem conta desde o começo (decks embaralhados)
   }
 
   /** Resposta para um jogador: só a visão dele, nunca o estado completo. */
   resposta(j) {
-    const s = this.s, atributos = {};
+    const s = this.s, atributos = {}, visao = visaoDe(s, j);
+    visao.eventos = visao.eventos.filter((e) => e.n >= this.desde);
     for (const p of s.jogadores) for (const i of p.anexos) atributos[i] = atributo(s, i);
     return {
       id: this.id, modo: this.modo, jogador: j, versao: this.versao, vez: vezDe(s), pessoas: this.pessoas,
-      visao: visaoDe(s, j), jogadas: jogadasLegais(s, j), atributos,
+      visao, jogadas: jogadasLegais(s, j), atributos,
       podeDesfazer: this.modo === "bot" && !s.fim && this.desfazer.length > 0,
       gravada: this.arquivo ? this.arquivo.split(/[\\/]/).pop() : null,
     };
@@ -82,8 +87,7 @@ class Partida {
     if (!legal) throw new ErroMesa(409, "Essa jogada não está entre as jogadas legais agora.");
     if (!jogada.pagamento && legal.pagamento) { const { pagamento, ...semCores } = legal; legal = semCores; } // quem não escolheu deixa o motor escolher
     if (this.modo === "bot") this.desfazer.push({ s: this.s, acoes: this.registro.acoes.length });
-    this.executar(j, legal);
-    this.seguir();
+    this.juntar(() => { this.executar(j, legal); this.seguir(); });
     return this.resposta(j);
   }
 
@@ -96,8 +100,7 @@ class Partida {
     clearTimeout(this.timer); this.timer = null;
     this.s = ultimo.s;
     this.registro.acoes.length = ultimo.acoes;
-    this.mudou();
-    this.seguir();
+    this.juntar(() => { this.mudou(); this.seguir(); });
     return this.resposta(j);
   }
 
@@ -108,25 +111,50 @@ class Partida {
     this.mudou();
   }
 
+  /**
+   * Uma decisão e os passes automáticos que vêm atrás dela viram um aviso só, com todos os eventos.
+   * Avisar a cada passe mostraria estados que ninguém chega a decidir.
+   */
+  juntar(fazer) {
+    const versao = this.versao;
+    this.desde = this.s.proximoEvento;
+    this.juntando = true;
+    try { fazer(); } finally {
+      this.juntando = false;
+      if (this.versao !== versao) this.avisar();
+    }
+  }
+
   mudou() {
     this.versao++;
     this.mexida = Date.now();
+    if (!this.juntando) this.avisar();
+  }
+
+  avisar() {
     for (const avisar of this.espera) avisar();
     this.espera.clear();
     for (const ouvir of this.ouvintes) ouvir(this);
   }
 
   /**
-   * Fim decidido fora das regras do jogo: abandono (caiu e não voltou) ou tempo (relógio da sala).
+   * Fim decidido fora das regras do jogo: abandono (caiu e não voltou), tempo (relógio da sala) ou desistência.
    * Não é regra do motor; é a mesa que encerra.
    */
   encerrar(perdedor, motivo) {
     if (this.s.fim) return;
     clearTimeout(this.timer); this.timer = null;
     const vencedor = 1 - perdedor;
-    this.s = { ...this.s, fim: { vencedor, motivo }, historico: [...this.s.historico, `Jogador ${perdedor + 1} perde: ${motivo === "tempo" ? "acabou o tempo" : "não voltou à partida"}.`] };
+    this.desde = this.s.proximoEvento;
+    this.s = { ...this.s, fim: { vencedor, motivo }, historico: [...this.s.historico, `Jogador ${perdedor + 1} perde: ${{ tempo: "acabou o tempo", desistencia: "desistiu" }[motivo] ?? "não voltou à partida"}.`], eventos: [...this.s.eventos] };
+    evento(this.s, "fim", { vencedor });
     this.gravar();
     this.mudou();
+  }
+
+  desistir(j) {
+    this.conferirJogador(j);
+    this.encerrar(j, "desistencia");
   }
 
   /** Passa sozinho quando a pessoa só pode passar; no modo bot, agenda a jogada do bot. */
@@ -142,9 +170,11 @@ class Partida {
       if (jogadas.length === 1) { this.executar(j, jogadas[0]); continue; }
       this.timer = setTimeout(() => {
         this.timer = null;
-        try { this.executar(j, this.bot(jogadas, this.s, j)); }
-        catch (e) { console.error(`Partida ${this.id}: erro na jogada do bot`, e); return; }
-        this.seguir();
+        this.juntar(() => {
+          try { this.executar(j, this.bot(jogadas, this.s, j)); }
+          catch (e) { console.error(`Partida ${this.id}: erro na jogada do bot`, e); return; }
+          this.seguir();
+        });
       }, this.g.atrasoBot);
       return;
     }

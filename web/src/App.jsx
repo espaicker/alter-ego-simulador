@@ -69,11 +69,11 @@ function Inicio({ cartas, comecar, entrarEm, aoSair }) {
       const deDe = (chave) => importados.find((d) => d.chave === chave)?.deck ?? chave;
       if (modo === "online" || modo === "entrar") {
         const r = modo === "online" ? await api.criarSala(deDe(escolha[0]), relogio) : await api.entrarSala(entrarEm, deDe(escolha[0]));
-        comecar({ sala: r.codigo, token: r.token, jogador: r.jogador });
+        comecar({ sala: r.codigo, token: r.token, jogador: r.jogador, nova: true });
         return;
       }
       const r = await api.criar({ modo, decks: escolha.map(deDe), ...(semente !== "" ? { semente: Number(semente) } : {}) });
-      comecar({ partida: r.id, jogador: modo === "bot" ? r.jogador : 0 });
+      comecar({ partida: r.id, jogador: modo === "bot" ? r.jogador : 0, nova: true });
     } catch (e) { setErro(e.message); setCriando(false); }
   };
 

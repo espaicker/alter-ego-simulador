@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useConexao } from "./conexao.js";
 import { Carta, CartaAmpliada } from "./Carta.jsx";
 import { Escolha } from "./Escolha.jsx";
 import { Setas } from "./Setas.jsx";
-import { agruparPagamentos, CORES, ETAPAS, FASES, MOTIVOS, aeDe, dadosInst, fonteDoItem, nomeAlvo, rotuloJogada, tituloItem } from "./textos.js";
-
-const COR_J = ["#4fb3ff", "#ff8a4f"];
+import { Lado } from "./Lado.jsx";
+import { Painel, mmss } from "./Painel.jsx";
+import { Voos } from "./Voos.jsx";
+import { tocar } from "./sons.js";
+import { EscolhaTapete } from "./Tapete.jsx";
+import { fundoDe, guardarTapete, lerTapete, nomePublico } from "./tapetes.js";
+import { useAnimacao } from "./useAnimacao.js";
+import { agruparPagamentos, CORES, ETAPAS, FASES, MOTIVOS, aeDe, corDoLado, dadosInst, rotuloJogada } from "./textos.js";
 
 /** Relógio da tela: redesenha a cada segundo enquanto ligado (contagens da sala online). */
 function useAgora(ligado) {
@@ -17,7 +22,9 @@ function useAgora(ligado) {
   }, [ligado]);
   return agora;
 }
-const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+/** No celular não há mouse: tocar numa carta abre ela grande, com os botões, em vez de jogar direto. */
+const noCelular = () => matchMedia("(hover: none), (max-width: 900px)").matches;
 
 /**
  * endereco = { partida, jogador } (local ou contra o bot) ou { sala, token } (online).
@@ -26,24 +33,34 @@ const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Ma
 export default function Mesa({ endereco, cartas, aoSair }) {
   const online = !!endereco.sala;
   const [jog, setJog] = useState(endereco.jogador ?? 0);
-  const con = useConexao(online ? endereco : { partida: endereco.partida, jogador: jog });
-  const { dados, sala, erro, setErro, enviando } = con;
+  const { tela, receber, pular } = useAnimacao(cartas, endereco.nova);
+  const con = useConexao(online ? endereco : { partida: endereco.partida, jogador: jog }, receber);
+  const dados = tela?.dados, anima = tela?.passo ?? null; // o que está na tela; o servidor pode já estar à frente
+  const { sala, erro, setErro, enviando } = con;
   const [folha, setFolha] = useState(null);   // painel com a carta grande e as jogadas dela
-  const [foco, setFoco] = useState(null);     // carta ampliada ao lado (computador)
+  const [foco, setFoco] = useState(null);     // { id, lado }: carta ampliada, do lado oposto ao do mouse (computador)
   const [verHistorico, setVerHistorico] = useState(false);
+  const [tapete, setTapete] = useState(lerTapete);
+  const [verTapete, setVerTapete] = useState(false);
+  const tapeteAtual = useRef(tapete); // a imagem demora a abrir: junta com o que mudou nesse meio-tempo
+  const mudarTapete = (novo) => { const t = tapeteAtual.current = { ...tapeteAtual.current, ...novo }; setTapete(t); return guardarTapete(t); };
+  // Online: o oponente recebe o nome do tapete ao conectar (e reconectar) e a cada troca.
+  useEffect(() => { if (online && con.conectado) con.tapete(nomePublico(tapete.tapete)); }, [online, con.conectado, tapete.tapete]);
   const agora = useAgora(online);
+  const focar = (id, e) => setFoco(id ? { id, lado: (e?.clientX ?? 0) < innerWidth / 2 ? "dir" : "esq" } : null);
+  useEffect(() => setFoco(null), [dados?.versao, !anima]); // a carta sob o mouse pode ter saído do lugar
 
   useEffect(() => { if (!online) history.replaceState(null, "", `#p=${endereco.partida}&j=${jog}`); }, [online, endereco.partida, jog]);
 
-  const enviar = (jogada) => { setFolha(null); con.enviar(jogada); };
-  const desfazer = () => { setFolha(null); con.desfazer(); };
+  const enviar = (jogada) => { if (anima) return; setFolha(null); if (["passar", "escolher"].includes(jogada.tipo)) tocar("escolher"); con.enviar(jogada); };
+  const desfazer = () => { if (anima) return; setFolha(null); con.desfazer(); };
 
   const ctx = useMemo(() => {
     if (!dados) return null;
     const nome = (j) => (dados.modo === "bot" ? (j === dados.jogador ? "Você" : "Bot")
       : dados.modo === "online" ? (j === dados.jogador ? "Você" : "Oponente") : `Jogador ${j + 1}`);
-    return { cartas, v: dados.visao, eu: dados.jogador, nome, atributos: dados.atributos };
-  }, [dados, cartas]);
+    return { cartas, v: dados.visao, eu: dados.jogador, nome, atributos: dados.atributos, anima };
+  }, [dados, cartas, anima]);
 
   // Jogadas legais organizadas pelo que se clica.
   const jogadas = useMemo(() => {
@@ -60,14 +77,14 @@ export default function Mesa({ endereco, cartas, aoSair }) {
   }, [dados]);
 
   if (online && sala && !sala.completa) return <SalaEsperando sala={sala} aoSair={aoSair} conectado={con.conectado} />;
-  if (!dados || !ctx) {
+  if (!dados || !ctx || (!online && dados.jogador !== jog)) { // nunca mostra a mão de quem acabou de passar o aparelho
     return <div className="carregando">{erro && (con.fatal || !online) ? <ErroCaixa erro={erro} aoSair={aoSair} /> : "Carregando a mesa…"}</div>;
   }
 
   const v = dados.visao, eu = dados.jogador, rival = 1 - eu, local = dados.modo === "local";
 
   // Duas pessoas no mesmo computador: esconde tudo até o próximo jogador assumir.
-  if (local && dados.vez !== null && dados.vez !== jog) {
+  if (local && !anima && dados.vez !== null && dados.vez !== jog) {
     return (
       <div className="capa">
         <div>
@@ -87,7 +104,7 @@ export default function Mesa({ endereco, cartas, aoSair }) {
 
   const abrir = (i) => {
     const lista = jogadasDe(i);
-    if (lista.length === 1) { enviar(lista[0]); return; }
+    if (lista.length === 1 && !noCelular()) { enviar(lista[0]); return; }
     setFolha({ dados: dadosInst(ctx, i), opcoes: lista });
   };
   const abrirAE = (j) => {
@@ -114,51 +131,34 @@ export default function Mesa({ endereco, cartas, aoSair }) {
   const itens = [...v.pilha];
   if (v.resolvendo) itens.push({ ...v.resolvendo, id: `R${v.resolvendo.id ?? ""}` });
   for (const item of itens) {
-    const cor = COR_J[item.ctrl];
+    const cor = corDoLado(ctx, item.ctrl);
     if (item.tipo !== "carta") ligacoes.push({ de: item.fonte === "AE" ? `ae-${item.ctrl}` : `c-${item.fonte}`, para: `p-${item.id}`, cor });
     if (item.alvo !== undefined && item.alvo !== null) ligacoes.push({ de: `p-${item.id}`, para: idAlvo(item.alvo), cor, tracejada: true });
   }
 
+  const semHabilidade = !jogadas.porFonte.has("AE");
   return (
-    <div className={`mesa ${v.pilha.length || v.resolvendo ? "com-pilha" : ""}`}>
-      <div className="campo-jogo">
-        <Lado ctx={ctx} j={rival} espelhado vez={vez} jogadasDe={jogadasDe} abrir={abrir} abrirAE={abrirAE} abrirDescarte={abrirDescarte} setFoco={setFoco} combate={v.combate} />
+    <div className={`mesa ${itens.length ? "com-pilha" : ""} ${anima ? "animando" : ""}`} style={{ "--ritmo": tela.ritmo ?? 1 }}>
+      <Painel ctx={ctx} itens={itens} focar={focar} vez={vez} relogio={relogio} semRede={online && !con.conectado}
+        enviando={enviando} jogadas={jogadas} enviar={enviar} desfazer={dados.podeDesfazer ? desfazer : null} desistir={v.fim ? null : con.desistir}
+        usarHabilidade={semHabilidade ? null : () => setFolha({ dados: aeDe(ctx, eu), opcoes: jogadas.porFonte.get("AE") })}
+        verRegistro={() => setVerHistorico(true)} verTapete={() => setVerTapete(true)} />
 
+      <main className="tabuleiro">
+        <Lado ctx={ctx} j={rival} rival vez={vez} jogadasDe={jogadasDe} abrir={abrir} abrirAE={abrirAE} abrirDescarte={abrirDescarte} focar={focar}
+          tapete={tapete.rival ? fundoDe(sala?.tapetes?.[rival], tapete.escuro) : undefined} />
         <div className="faixa-meio">
-          <span className="fase">Turno {v.turno || "–"} · {FASES[v.fase] ?? v.fase}{v.combate ? ` · ataque de ${ctx.nome(v.combate.atacante)}${ETAPAS[v.combate.etapa] ? ` (${ETAPAS[v.combate.etapa]})` : ""}` : ""}</span>
-          <span className={`status ${vez === eu && !v.fim ? "minha-vez" : ""}`}>{status}</span>
+          <span className="fase">{FASES[v.fase] ?? v.fase}{v.combate ? `: ataque de ${ctx.nome(v.combate.atacante)}${ETAPAS[v.combate.etapa] ? ` (${ETAPAS[v.combate.etapa]})` : ""}` : ""}</span>
+          {anima ? <button className="pular" onClick={pular}>Pular animação</button> : <span className={`status ${vez === eu && !v.fim ? "minha-vez" : ""}`} role="status">{status}</span>}
         </div>
+        <Lado ctx={ctx} j={eu} vez={vez} jogadasDe={jogadasDe} abrir={abrir} abrirAE={abrirAE} abrirDescarte={abrirDescarte} focar={focar}
+          tapete={fundoDe(tapete.tapete, tapete.escuro, tapete.imagem)} />
+      </main>
 
-        <Lado ctx={ctx} j={eu} vez={vez} jogadasDe={jogadasDe} abrir={abrir} abrirAE={abrirAE} abrirDescarte={abrirDescarte} setFoco={setFoco} combate={v.combate} />
-      </div>
-
-      <aside className="lateral">
-        <div className="previa">{foco ? <CartaAmpliada dados={cartas.get(foco)} /> : <p className="dica">Passe o mouse numa carta para ler.</p>}</div>
-        <Pilha ctx={ctx} itens={itens} setFoco={setFoco} />
-        <div className={`historico ${verHistorico ? "aberto" : ""}`}>
-          <h3 onClick={() => setVerHistorico((x) => !x)}>Histórico</h3>
-          <ol>{v.historico.slice(-14).reverse().map((t, k) => <li key={v.historico.length - k}>{t}</li>)}</ol>
-        </div>
-      </aside>
-
-      <div className="barra">
-        <div className="barra-info">
-          <Vida ctx={ctx} j={rival} vez={vez} relogio={relogio && relogio(rival)} />
-          <Vida ctx={ctx} j={eu} vez={vez} relogio={relogio && relogio(eu)} />
-          {online && !con.conectado && <span className="sem-rede">Reconectando…</span>}
-        </div>
-        <div className="barra-acoes">
-          {dados.podeDesfazer && <button onClick={desfazer} disabled={enviando}>Desfazer</button>}
-          <button className="so-celular" onClick={() => setVerHistorico((x) => !x)}>Histórico</button>
-          {jogadas.atacar && <button className="atacar" onClick={() => enviar(jogadas.atacar)} disabled={enviando}>Atacar</button>}
-          <button className="passar" onClick={() => jogadas.passar && enviar(jogadas.passar)} disabled={!jogadas.passar || enviando}>
-            {jogadas.passar ? (v.pilha.length ? "Passar (resolver)" : v.combate ? "Passar (dano)" : v.fase === "principal" && v.ativo === eu ? "Passar (fim do turno)" : "Passar") : "Passar"}
-          </button>
-        </div>
-      </div>
+      {foco && <div className={`previa ${foco.lado}`}><CartaAmpliada dados={cartas.get(foco.id)} /></div>}
 
       {meuPendente && !v.fim && (
-        <div className="painel-escolha"><Escolha key={`${dados.versao}`} ctx={ctx} pendente={meuPendente} enviar={enviar} onFoco={setFoco} /></div>
+        <div className="painel-escolha"><Escolha key={`${dados.versao}`} ctx={ctx} pendente={meuPendente} enviar={enviar} onFoco={focar} /></div>
       )}
 
       {folha && <Folha ctx={ctx} folha={folha} fechar={() => setFolha(null)} enviar={enviar} jogadasDe={jogadasDe} abrir={abrir} />}
@@ -166,14 +166,16 @@ export default function Mesa({ endereco, cartas, aoSair }) {
       {v.fim && <Fim ctx={ctx} fim={v.fim} gravada={dados.gravada} aoSair={aoSair} local={local} online={online} />}
 
       {verHistorico && (
-        <div className="fundo-escuro so-celular" onClick={() => setVerHistorico(false)}>
+        <div className="fundo-escuro" onClick={() => setVerHistorico(false)}>
           <div className="caixa-historico" onClick={(e) => e.stopPropagation()}>
-            <h3>Histórico</h3>
-            <ol>{v.historico.slice(-30).reverse().map((t, k) => <li key={k}>{t}</li>)}</ol>
+            <h3>Registro</h3>
+            <ol>{v.historico.slice(-60).reverse().map((t, k) => <li key={v.historico.length - k}>{t}</li>)}</ol>
             <button onClick={() => setVerHistorico(false)}>Fechar</button>
           </div>
         </div>
       )}
+
+      {verTapete && <EscolhaTapete pref={tapete} mudar={mudarTapete} fechar={() => setVerTapete(false)} />}
 
       {caiu && (
         <div className="aguardando-oponente">
@@ -182,176 +184,7 @@ export default function Mesa({ endereco, cartas, aoSair }) {
       )}
       {erro && <div className="aviso-erro" onClick={() => setErro(null)}>{erro}</div>}
       <Setas ligacoes={ligacoes} />
-    </div>
-  );
-}
-
-function Vida({ ctx, j, vez, relogio }) {
-  const p = ctx.v.jogadores[j];
-  return (
-    <span className={`vida-mini ${vez === j ? "com-vez" : ""}`} style={{ "--cj": COR_J[j] }}>
-      <b>{ctx.nome(j)}</b> ♥ {p.vida} · DROPs {p.drops.filter((d) => d.ativo).length}/{p.drops.length}
-      {relogio !== undefined && <span className={`relogio ${relogio < 60000 ? "pouco" : ""}`}> ⏱ {mmss(relogio)}</span>}
-    </span>
-  );
-}
-
-function Lado({ ctx, j, espelhado, vez, jogadasDe, abrir, abrirAE, abrirDescarte, setFoco, combate }) {
-  const { v } = ctx, p = v.jogadores[j], ae = aeDe(ctx, j), eu = j === ctx.eu;
-  const ativos = p.drops.filter((d) => d.ativo).length;
-  const porCor = {};
-  p.drops.forEach((d) => { porCor[d.cor] ??= [0, 0]; porCor[d.cor][1]++; if (d.ativo) porCor[d.cor][0]++; });
-  const mao = Array.isArray(p.mao) ? p.mao : null, nMao = mao ? mao.length : p.mao;
-  const topoDescarte = p.descarte.at(-1);
-  const improvisaveis = p.descarte.some((i) => jogadasDe(i).length);
-  const aeAcoes = eu && jogadasDe("AE").length;
-
-  const placar = (
-    <div className={`placar ${vez === j ? "com-vez" : ""}`} style={{ "--cj": COR_J[j] }}>
-      <span className="quem">{ctx.nome(j)}</span>
-      <span className="ae-nome">{ae.name}</span>
-      <span className="vida" title="Vida">♥ {p.vida}</span>
-      <span className="drops-ativos" title="DROPs ativos">
-        DROPs {ativos}/{p.drops.length}
-        {Object.entries(porCor).map(([c, [a, t]]) => <i key={c} style={{ background: CORES[c] }} title={`${c}: ${a} de ${t} ativos`}>{a}</i>)}
-      </span>
-      <span title="Cartas na mão">Mão {nMao}</span>
-      <span title="Cartas no deck">Deck {p.deck}</span>
-    </div>
-  );
-
-  const anexos = (
-    <div className="anexos">
-      {p.anexos.map((i) => {
-        const d = dadosInst(ctx, i), k = v.cartas[i], valor = ctx.atributos[i];
-        const ofensiva = d.subtype === "ofensiva";
-        return (
-          <div key={i} id={`c-${i}`} className={`faixa ${ofensiva ? "ofensiva" : "defensiva"}`} style={{ "--cor": CORES[d.colors[0]] }}
-            onMouseEnter={() => setFoco(d.id)} onClick={() => abrir(i)} title={d.effect}>
-            <span className="faixa-valor">{ofensiva ? "⚔" : "⛨"} {valor}</span>
-            <span className="faixa-nome">{d.name}</span>
-            {k.dano > 0 && <span className="faixa-dano">−{k.dano}</span>}
-          </div>
-        );
-      })}
-    </div>
-  );
-
-  const aeBloco = (
-    <div className={`ae-bloco ${espelhado ? "espelhado" : ""}`}>
-      <div className={`ae-carta ${combate?.atacante === j ? "atacando" : ""}`}>
-        <Carta id={`ae-${j}`} dados={ae} classe="ae" virada={!p.ativo} clicavel={aeAcoes} marcada={aeAcoes}
-          onClick={() => abrirAE(j)} onFoco={setFoco} titulo={`${ae.name}${p.ativo ? "" : " (desativado)"}`} />
-        {p.danoBaseExtra > 0 && <span className="selo-extra">+{p.danoBaseExtra} no próximo combate</span>}
-      </div>
-      {p.anexos.length > 0 && anexos}
-    </div>
-  );
-
-  const taticas = (
-    <div className="taticas">
-      {p.campo.map((i) => {
-        const acoes = jogadasDe(i).length > 0;
-        return (
-          <Carta key={i} id={`c-${i}`} dados={dadosInst(ctx, i)} classe="m" virada={!v.cartas[i].ativo}
-            clicavel={acoes} marcada={acoes} onClick={() => abrir(i)} onFoco={setFoco} />
-        );
-      })}
-    </div>
-  );
-
-  const dropsLinha = (
-    <div className="drops">
-      {p.drops.map((d, k) => {
-        const dropCarta = [...ctx.cartas.values()].find((c) => c.type === "Drop" && c.colors[0] === d.cor);
-        return <Carta key={k} dados={dropCarta} classe="p drop" virada={!d.ativo} titulo={`DROP ${d.cor}${d.ativo ? "" : " (desativado)"}`} />;
-      })}
-      {!p.drops.length && <span className="vazio">Sem DROPs</span>}
-    </div>
-  );
-
-  const monte = (
-    <div className="monte-drops" title="Baralho de DROPs">
-      <div className="carta verso p drop-verso"><span>DROP</span></div>
-      <small>
-        {p.monteDrops === null ? "a montar"
-          : p.monteDrops.total !== undefined ? `${p.monteDrops.total} restantes`
-          : Object.entries(p.monteDrops).map(([c, q]) => <span key={c} className="cor-q"><i style={{ background: CORES[c] }} />{q}</span>)}
-      </small>
-    </div>
-  );
-
-  const deck = (
-    <div className="pilha-deck" title="Baralho de compra">
-      <div className="carta verso m"><span>{p.deck}</span></div>
-      <small>Deck {p.deck}</small>
-    </div>
-  );
-  const descarte = (
-    <div className={`descarte ${improvisaveis ? "tem-jogada" : ""}`} onClick={() => abrirDescarte(j)} title="Descarte (toque para ver)">
-      {topoDescarte !== undefined ? <Carta dados={dadosInst(ctx, topoDescarte)} classe="m" marcada={improvisaveis} onFoco={setFoco} />
-        : <div className="carta vazia m"><span>Descarte</span></div>}
-      <small>Descarte {p.descarte.length}{improvisaveis ? " · Improvisar" : ""}</small>
-    </div>
-  );
-
-  const maoLinha = mao ? (
-    <div className="mao" style={{ "--n": mao.length }}>
-      {mao.map((i, k) => {
-        const acoes = jogadasDe(i).length > 0, meio = (mao.length - 1) / 2;
-        return (
-          <div key={i} className="mao-slot" style={{ "--giro": `${(k - meio) * 2.5}deg`, "--desce": `${Math.abs(k - meio) * 3}px` }}>
-            <Carta id={`c-${i}`} dados={dadosInst(ctx, i)} classe="mao-carta" clicavel={acoes} marcada={acoes}
-              onClick={() => abrir(i)} onFoco={setFoco} />
-          </div>
-        );
-      })}
-    </div>
-  ) : (
-    <div className="mao rival-mao">
-      {Array.from({ length: nMao }, (_, k) => <div key={k} className="carta verso p"><span /></div>)}
-    </div>
-  );
-
-  return (
-    <section className={`lado ${espelhado ? "rival" : "meu"}`}>
-      {espelhado ? <>{maoLinha}{placar}</> : placar}
-      <div className="campo">
-        <div className="col-esq">{monte}</div>
-        <div className="col-centro">
-          {espelhado && dropsLinha}
-          <div className="linha-ae">{aeBloco}{taticas}</div>
-          {!espelhado && dropsLinha}
-        </div>
-        <div className="col-dir">{espelhado ? <>{descarte}{deck}</> : <>{deck}{descarte}</>}</div>
-      </div>
-      {!espelhado && maoLinha}
-    </section>
-  );
-}
-
-function Pilha({ ctx, itens, setFoco }) {
-  return (
-    <div className="pilha-painel">
-      <h3>Pilha {itens.length ? `(${itens.length})` : ""}</h3>
-      {!itens.length && <p className="dica">Vazia</p>}
-      <ol>
-        {[...itens].reverse().map((item, k) => {
-          const f = fonteDoItem(ctx, item), resolvendo = String(item.id).startsWith("R");
-          return (
-            <li key={item.id} id={`p-${item.id}`} className={`item-pilha ${resolvendo ? "resolvendo" : ""}`} style={{ "--cj": COR_J[item.ctrl] }}
-              onMouseEnter={() => f.dados && setFoco(f.dados.id)}>
-              <div className="item-topo">
-                <span className="item-ordem">{resolvendo ? "resolvendo" : item.suspensa ? "interrompido: continua depois" : k === 0 ? "resolve primeiro" : ""}</span>
-                <b>{tituloItem(ctx, item)}</b>
-                <small>{ctx.nome(item.ctrl)}</small>
-              </div>
-              {f.dados && <p>{f.dados.effect}</p>}
-              {item.alvo !== undefined && item.alvo !== null && <p className="item-alvo">Alvo: {nomeAlvo(ctx, item.alvo)}</p>}
-            </li>
-          );
-        })}
-      </ol>
+      {tela.voos && <Voos key={anima.eventos[0].n} voos={tela.voos} escondidos={tela.escondidos} />}
     </div>
   );
 }
@@ -377,7 +210,7 @@ function Folha({ ctx, folha, fechar, enviar, jogadasDe, abrir }) {
             {folha.opcoes.length > 0 && <Acoes ctx={ctx} opcoes={folha.opcoes} enviar={enviar} />}
           </>
         )}
-        <button className="fechar" onClick={fechar}>Fechar</button>
+        <button className="fechar" onClick={fechar}>Voltar</button>
       </div>
     </div>
   );
@@ -411,7 +244,7 @@ function Acoes({ ctx, opcoes, enviar }) {
           </span>
         </button>
       ))}
-      {grupos.length > 1 && <button onClick={() => setEscolhido(null)}>Voltar</button>}
+      {grupos.length > 1 && <button onClick={() => setEscolhido(null)}>Escolher outra jogada</button>}
     </div>
   );
 }

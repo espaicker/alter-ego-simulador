@@ -6,12 +6,11 @@
  */
 import {
   comprar, perderVida, mover, atributo, inst, dadosDe, registrar, nomeJ, outro, destruir, anexar,
-  devolverMao, descartarTopoDe, alvos, ganharPontos, crescer,
+  devolverMao, descartarTopoDe, alvos, ganharPontos, crescer, virar, ativarDropDaCor, embaralharDeck,
 } from "./nucleo.js";
 
 /** Preenchido por jogo.js: formas legais de jogar uma carta (evita importação circular). */
 export const ganchos = {};
-import { embaralhar } from "./rng.js";
 
 const pedir = (ctx, texto, opcoes) => ({ jogador: ctx.ctrl, texto, opcoes });
 const pegar = (ctx) => { const r = ctx.resposta; ctx.resposta = undefined; return r; };
@@ -39,7 +38,7 @@ export const OPERACOES = {
 
   perderVida(s, ctx, quem, n) {
     const j = quem === "voce" ? ctx.ctrl : quem === "oponentes" ? outro(ctx.ctrl) : jogadorDoAlvo(ctx);
-    perderVida(s, j, n, ctx.ctrl);
+    perderVida(s, j, n, ctx.ctrl, ctx.fonte);
   },
   ganharVida(s, ctx, n) { ganhar(s, ctx.ctrl, n); },
   ganharVidaIgualAtributo(s, ctx) {
@@ -48,13 +47,13 @@ export const OPERACOES = {
   /** Reação em Cadeia: soma as duas mãos; a cada `cada` cartas, o Alter Ego alvo perde 1. */
   perderVidaPorMaos(s, ctx, cada) {
     const n = Math.floor((s.jogadores[ctx.ctrl].mao.length + s.jogadores[outro(ctx.ctrl)].mao.length) / cada);
-    if (n) perderVida(s, jogadorDoAlvo(ctx), n, ctx.ctrl);
+    if (n) perderVida(s, jogadorDoAlvo(ctx), n, ctx.ctrl, ctx.fonte);
   },
   /** Sifão de Vida: soma os dois descartes; a cada `cada`, o alvo perde 1 e você ganha 1. */
   sifao(s, ctx, cada) {
     const n = Math.floor((s.jogadores[ctx.ctrl].descarte.length + s.jogadores[outro(ctx.ctrl)].descarte.length) / cada);
     if (!n) return;
-    perderVida(s, jogadorDoAlvo(ctx), n, ctx.ctrl);
+    perderVida(s, jogadorDoAlvo(ctx), n, ctx.ctrl, ctx.fonte);
     ganhar(s, ctx.ctrl, n);
   },
   /** Senda da Navalha: escolhe uma carta anexada ao Alter Ego alvo; ele perde Vida igual ao atributo dela. */
@@ -64,7 +63,7 @@ export const OPERACOES = {
     const r = escolhaObrigatoria(ctx, "Escolha a carta anexada", lista);
     if (r.pede) return r.pede;
     const n = atributo(s, r.carta);
-    if (n) perderVida(s, j, n, ctx.ctrl);
+    if (n) perderVida(s, j, n, ctx.ctrl, ctx.fonte);
   },
 
   perderResistencia(s, ctx, n) {
@@ -184,7 +183,7 @@ export const OPERACOES = {
     }
     const p = s.jogadores[ctx.ctrl], lev = ctx.mem.emb;
     lev.forEach((i) => mover(s, i, "deck"));
-    if (lev.length) { embaralhar(s, p.deck); registrar(s, `${nomeJ(s, ctx.ctrl)} embaralha ${lev.length} carta(s) do descarte no deck.`); }
+    if (lev.length) { embaralharDeck(s, ctx.ctrl); registrar(s, `${nomeJ(s, ctx.ctrl)} embaralha ${lev.length} carta(s) do descarte no deck.`); }
     ctx.mem.fez = lev.length > 0;
     delete ctx.mem.emb; delete ctx.mem.embFim;
   },
@@ -202,7 +201,7 @@ export const OPERACOES = {
   },
   /** A qualquer custo: você perde Vida igual ao custo da carta cancelada. */
   perderVidaCustoCancelada(s, ctx) {
-    if (ctx.mem.fez && ctx.mem.custoCancelada) perderVida(s, ctx.ctrl, ctx.mem.custoCancelada, ctx.ctrl);
+    if (ctx.mem.fez && ctx.mem.custoCancelada) perderVida(s, ctx.ctrl, ctx.mem.custoCancelada, ctx.ctrl, ctx.fonte);
   },
 
   premeditar(s, ctx, x) {
@@ -354,7 +353,7 @@ export const OPERACOES = {
       const r = pegar(ctx);
       if (r && !r.nao) ctx.mem.jogar = r; // sai do deck quando for jogada, no fim da resolução
     }
-    embaralhar(s, p.deck);
+    embaralharDeck(s, ctx.ctrl);
     registrar(s, `${nomeJ(s, ctx.ctrl)} embaralha o deck.`);
     delete ctx.mem.revelou; delete ctx.mem.escolhida;
   },
@@ -369,7 +368,7 @@ export const OPERACOES = {
       if (!ctx.resposta) return pedir(ctx, "Escolha o DROP que vai ser ativado", cores.map((c) => ({ cor: c })));
       escolhida = pegar(ctx).cor;
     }
-    p.drops.find((d) => !d.ativo && d.cor === escolhida).ativo = true;
+    ativarDropDaCor(s, ctx.ctrl, escolhida);
     registrar(s, `${nomeJ(s, ctx.ctrl)} ativa 1 DROP ${escolhida}.`);
     if (ctx.mem.ativados === undefined) crescer(s, ctx.ctrl, "ativou"); // Manto do Caçador
     else ctx.mem.ativouAlgum = true;
@@ -389,7 +388,7 @@ export const OPERACOES = {
   ativarAE(s, ctx) {
     const p = s.jogadores[ctx.ctrl];
     if (p.ativo) return;
-    p.ativo = true;
+    virar(s, ctx.ctrl, `AE${ctx.ctrl}`, true);
     p.aeAtivadoPorEfeito = true;
     registrar(s, `${nomeJ(s, ctx.ctrl)} ativa o Alter Ego.`);
     crescer(s, ctx.ctrl, "ativou");
@@ -400,9 +399,9 @@ export const OPERACOES = {
     const p = s.jogadores[ctx.ctrl];
     if (ctx.resposta) {
       const r = pegar(ctx);
-      if (r.ae) { p.ativo = true; p.aeAtivadoPorEfeito = true; registrar(s, `${nomeJ(s, ctx.ctrl)} ativa o Alter Ego.`); }
-      else if (r.cor) { p.drops.find((d) => !d.ativo && d.cor === r.cor).ativo = true; registrar(s, `${nomeJ(s, ctx.ctrl)} ativa 1 DROP ${r.cor}.`); }
-      else { inst(s, r.carta).ativo = true; registrar(s, `${dadosDe(s, r.carta).name} é ativada.`); }
+      if (r.ae) { virar(s, ctx.ctrl, `AE${ctx.ctrl}`, true); p.aeAtivadoPorEfeito = true; registrar(s, `${nomeJ(s, ctx.ctrl)} ativa o Alter Ego.`); }
+      else if (r.cor) { ativarDropDaCor(s, ctx.ctrl, r.cor); registrar(s, `${nomeJ(s, ctx.ctrl)} ativa 1 DROP ${r.cor}.`); }
+      else { virar(s, ctx.ctrl, r.carta, true); registrar(s, `${dadosDe(s, r.carta).name} é ativada.`); }
       ctx.mem.varias++;
     }
     const opcoes = [
@@ -432,8 +431,8 @@ export const OPERACOES = {
       r = pegar(ctx);
     }
     if (r.ae) { OPERACOES.ativarAE(s, ctx); return; }
-    if (r.cor) { p.drops.find((d) => !d.ativo && d.cor === r.cor).ativo = true; registrar(s, `${nomeJ(s, ctx.ctrl)} ativa 1 DROP ${r.cor}.`); }
-    else { inst(s, r.carta).ativo = true; registrar(s, `${dadosDe(s, r.carta).name} é ativada.`); }
+    if (r.cor) { ativarDropDaCor(s, ctx.ctrl, r.cor); registrar(s, `${nomeJ(s, ctx.ctrl)} ativa 1 DROP ${r.cor}.`); }
+    else { virar(s, ctx.ctrl, r.carta, true); registrar(s, `${dadosDe(s, r.carta).name} é ativada.`); }
     crescer(s, ctx.ctrl, "ativou");
   },
   /** Liberdade Condicional: a Tática escolhida não ativa na próxima Fase de Ativação do dono. */

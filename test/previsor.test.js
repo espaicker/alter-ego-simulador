@@ -28,7 +28,7 @@ test("mundo sorteado: o que o jogador vê fica igual; só muda o que ele não v�
   const s = ate(4), j = 0;
   let x = 7; const sorteio = () => ((x = (x * 16807) % 2147483647) / 2147483647);
   const m = sortearMundo(s, j, sorteio);
-  const tirarOcultas = (v) => ({ ...v, rng: undefined, historico: [] });
+  const tirarOcultas = (v) => ({ ...v, rng: undefined, historico: [], eventos: [] });
   assert.deepEqual(tirarOcultas(visaoDe(m, j)), tirarOcultas(visaoDe(s, j)), "a visão do jogador não muda");
   const ids = (st, lista) => lista.map((i) => st.cartas[i].id).sort();
   const ele = (st) => [...st.jogadores[1].mao, ...st.jogadores[1].deck];

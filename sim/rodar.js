@@ -28,6 +28,7 @@ export function jogar(decks, semente, bots, aCada, pessoas = [false, false], { m
     anotar(registro, j, a);
     s = aplicar(s, j, a);
     s.historico = s.historico.slice(-5);
+    s.eventos = []; // só a mesa usa
     aCada?.(s);
   }
   return { s, acoes: registro.acoes, registro: encerrar(registro, s) };

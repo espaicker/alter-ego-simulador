@@ -23,7 +23,8 @@ export function Setas({ ligacoes }) {
       if (!a || !b) continue;
       const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
       if (!ra.width || !rb.width) continue;
-      const x1 = ra.left + ra.width / 2, y1 = ra.top + ra.height / 2;
+      // Da pilha, sai pela borda, para não riscar o texto do efeito.
+      const x1 = !l.de.startsWith("p-") ? ra.left + ra.width / 2 : rb.left > ra.left ? ra.right : ra.left, y1 = ra.top + ra.height / 2;
       // Chega na borda do destino mais próxima.
       const x2 = rb.left + rb.width / 2 < x1 ? rb.right : rb.left, y2 = rb.top + Math.min(rb.height / 2, 28);
       novas.push({ ...l, x1, y1, x2, y2 });

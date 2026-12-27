@@ -55,6 +55,7 @@ export function sortearMundo(s, j, sorteio) {
   misturar([...ele.mao, ...ele.deck]);     // sei a lista dele, não o que está na mão
   m.rng = Math.floor(sorteio() * 4294967296) >>> 0;
   m.historico = [];
+  m.eventos = [];
   return m;
 }
 
@@ -76,6 +77,7 @@ export function criarPrevisor({ semente = 1, pesos = carregarPesos(), ...opcoes 
       const a = jogadas.length === 1 ? jogadas[0] : jogadas[melhorPelosPesos(s, quem, jogadas, descreverNoMundo).k];
       aplicarNoLugar(s, quem, a);
       if (s.historico.length > 20) s.historico.length = 0;
+      s.eventos.length = 0;
     }
     return s;
   };

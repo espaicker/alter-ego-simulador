@@ -418,7 +418,7 @@ test("1.000 partidas aleatórias, com todos os decks de teste, terminam sem perd
     if (k % 100 === 0) {
       let r = criarPartida(par(k), k);
       for (const [j, a] of acoes) r = aplicar(r, j, a);
-      assert.deepEqual({ ...r, historico: 0 }, { ...s, historico: 0 });
+      assert.deepEqual({ ...r, historico: 0, eventos: 0 }, { ...s, historico: 0, eventos: 0 });
     }
   }
   assert.ok(interrompidas <= 20, `${interrompidas} partidas passaram de 300 turnos`);

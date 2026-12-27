@@ -4,7 +4,9 @@ export const FASES = {
   drops: "DROPs", principal: "Fase Principal", combate: "Combate", final: "Etapa Final",
 };
 export const CORES = { Vermelho: "#d9483b", Verde: "#3e9e57", Azul: "#3b7dd8", Amarelo: "#e2b33c", Roxo: "#8a5cc8" };
-export const MOTIVOS = { vida: "Vida chegou a zero", deck: "deck vazio na compra", empate: "empate", abandono: "o oponente caiu e não voltou a tempo", tempo: "acabou o tempo no relógio" };
+export const MOTIVOS = { vida: "Vida chegou a zero", deck: "deck vazio na compra", empate: "empate", abandono: "o oponente caiu e não voltou a tempo", tempo: "acabou o tempo no relógio", desistencia: "desistência" };
+/** Cor de destaque de cada Alter Ego (borda e brilho do seu lado da mesa). */
+export const CORES_AE = { "AE-0001": "#ff5a36", "AE-0002": "#3ecf6e", "AE-0003": "#2fa8ff", "AE-0004": "#e3e04a", "AE-0005": "#9b5cff" };
 
 /**
  * ctx = { cartas: Map(id -> dados), v: visão, eu, nome(j) }
@@ -14,7 +16,14 @@ export const dadosInst = (ctx, i) => {
   return k && !k.oculta ? ctx.cartas.get(k.id) : null;
 };
 export const nomeCarta = (ctx, i) => dadosInst(ctx, i)?.name ?? "carta escondida";
+export const dropDe = (cartas, cor) => [...cartas.values()].find((c) => c.type === "Drop" && c.colors[0] === cor);
 export const aeDe = (ctx, j) => ctx.cartas.get(ctx.v.jogadores[j].alterEgo);
+
+/** Cor do jogador na mesa. Com os dois no mesmo Alter Ego, o oponente fica cinza para não confundir. */
+export const corDoLado = (ctx, j) => {
+  const [a, b] = ctx.v.jogadores.map((p) => p.alterEgo);
+  return a === b && j !== ctx.eu ? "#b9bccb" : CORES_AE[ctx.v.jogadores[j].alterEgo] ?? "#b9bccb";
+};
 
 export function fonteDoItem(ctx, item) {
   if (item.fonte === "AE") return { nome: aeDe(ctx, item.ctrl).name, dados: aeDe(ctx, item.ctrl) };

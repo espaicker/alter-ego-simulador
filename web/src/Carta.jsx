@@ -19,13 +19,14 @@ export function Carta({ dados, oculta, id, classe = "", clicavel, marcada, virad
       style={{ "--cor": cor }}
       title={titulo ?? dados.name}
       onClick={onClick}
-      onMouseEnter={onFoco && (() => onFoco(dados.id))}
+      onMouseEnter={onFoco && ((e) => onFoco(dados.id, e))}
+      onMouseLeave={onFoco && (() => onFoco(null))}
       role={clicavel ? "button" : undefined}
       tabIndex={clicavel ? 0 : undefined}
       onKeyDown={clicavel ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } } : undefined}
     >
       {temImagem ? (
-        <img src={`/cards/${dados.id}.jpg`} alt={dados.name} draggable={false} loading="lazy"
+        <img src={`/cards/${dados.id}.jpg`} alt={dados.name} draggable={false} decoding="sync"
           onError={() => { semImagem.add(dados.id); recarregar((n) => n + 1); }} />
       ) : (
         <TextoCarta dados={dados} />

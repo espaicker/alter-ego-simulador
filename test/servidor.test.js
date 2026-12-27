@@ -95,12 +95,14 @@ test("desfazer volta até a última decisão da pessoa, só contra o bot", async
   const { dados: r } = await pedir("POST", "/partidas", { modo: "bot", decks: ["BURNOUT", "SPARK"], semente: 9 });
   let atual = r;
   while (!atual.jogadas.length) atual = (await pedir("GET", `/partidas/${r.id}?jogador=0&esperar=${atual.versao}`)).dados;
-  const antes = JSON.stringify(atual.visao);
+  const semEventos = (v) => JSON.stringify({ ...v, eventos: [] }); // são só os da última mudança; desfazer não manda nenhum
+  const antes = semEventos(atual.visao);
   const depois = (await pedir("POST", `/partidas/${r.id}/jogada`, { jogador: 0, versao: atual.versao, jogada: atual.jogadas.at(-1) })).dados;
   assert.ok(depois.podeDesfazer);
   const desfeita = await pedir("POST", `/partidas/${r.id}/desfazer`, { jogador: 0 });
   assert.equal(desfeita.status, 200);
-  assert.equal(JSON.stringify(desfeita.dados.visao), antes);
+  assert.equal(semEventos(desfeita.dados.visao), antes);
+  assert.deepEqual(desfeita.dados.visao.eventos, []);
   assert.equal(desfeita.dados.podeDesfazer, false);
   const { dados: local } = await pedir("POST", "/partidas", { modo: "local", decks: ["BURNOUT", "SPARK"] });
   assert.equal((await pedir("POST", `/partidas/${local.id}/desfazer`, { jogador: 0 })).status, 400);
