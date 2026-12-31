@@ -67,6 +67,13 @@ export function virar(s, j, carta, ativo) {
 /** Ativa o primeiro DROP desativado da cor. */
 export const ativarDropDaCor = (s, j, cor) => virar(s, j, `D${s.jogadores[j].drops.findIndex((d) => !d.ativo && d.cor === cor)}`, true);
 
+/** DROP como alvo: "D<jogador>:<posição na fileira>". */
+export const alvoDrop = (j, k) => `D${j}:${k}`;
+export function lerAlvoDrop(s, alvo) {
+  const [j, k] = alvo.slice(1).split(":").map(Number);
+  return { j, k, drop: s.jogadores[j].drops[k] };
+}
+
 /** Como o motor paga n DROPs de qualquer cor quando ninguém escolhe: um de cada vez, da cor que tem mais DROPs ativos. */
 export function pagamentoAutomatico(s, j, n) {
   const conta = {}, pag = {};
@@ -93,7 +100,10 @@ export function pagarDrops(s, j, n, cor, pagamento) {
     if (dropsAtivos(s, j) < n) throw new Error("DROPs ativos insuficientes.");
     return pagarDrops(s, j, n, null, pagamentoAutomatico(s, j, n));
   }
-  const lista = s.jogadores[j].drops.flatMap((d, k) => (d.ativo && (!cor || d.cor === cor) ? [`D${k}`] : []));
+  // Um DROP que o oponente está mirando (Medida Restritiva) é gasto antes dos outros da mesma cor: ia desativar de qualquer jeito.
+  const mirado = (d) => s.pilha.some((x) => x.ctrl !== j && x.alvo === alvoDrop(j, d.slice(1)));
+  const lista = s.jogadores[j].drops.flatMap((d, k) => (d.ativo && (!cor || d.cor === cor) ? [`D${k}`] : []))
+    .sort((a, b) => mirado(b) - mirado(a));
   if (lista.length < n) throw new Error("DROPs ativos insuficientes.");
   lista.slice(0, n).forEach((d) => virar(s, j, d, false));
   // Tributo Vital: cada DROP que um oponente desativar tira 1 de Vida dele.
@@ -157,13 +167,14 @@ export function puxar(s, j, n) {
   }
   return q;
 }
+/** Compra n cartas e devolve quantas vieram. */
 export function comprar(s, j, n, porEfeito) {
   if (porEfeito && s.efeitos.some((e) => e.tipo === "semCompraEfeito" && e.ctrl !== j)) {
     registrar(s, `${nomeJ(s, j)} não pode comprar cartas por efeitos.`);
-    return;
+    return 0;
   }
   const q = puxar(s, j, n); // por efeito, deck vazio só não compra
-  if (!q) return;
+  if (!q) return 0;
   registrar(s, `${nomeJ(s, j)} compra ${q}.`);
   if (porEfeito) {
     disparar(s, j, "AE", "aoComprar");
@@ -173,6 +184,7 @@ export function comprar(s, j, n, porEfeito) {
       s.gatilhos.push({ ctrl: e.ctrl, fonte: e.fonte, nome: "punir", ops: [["maoParaFundoDe", j]] });
   }
   s.jogadores.forEach((o, k) => { if (k !== j) o.campo.forEach((t) => disparar(s, k, t, "aoOponenteComprar")); });
+  return q;
 }
 
 /** Descarta n cartas do topo do deck de j. Conta para "descartou do topo pelos seus efeitos" se quem manda é o dono. */
@@ -200,6 +212,7 @@ export function retirar(s, i) {
   }
   Object.assign(k, { ativo: true, bonus: 0, bonusTurno: 0, dano: 0, presa: false }); // saiu: vira outro objeto (C1)
   delete k.turnoAnexo;
+  if (de === "descarte") p.liberadas = p.liberadas.map((g) => g.filter((x) => x !== i)); // Burnout: saiu do descarte, perde a permissão
   if (eraTatica) s.jogadores.forEach((q, j) => q.campo.forEach((t) => disparar(s, j, t, "aoTaticaSair")));
   return de;
 }
@@ -261,9 +274,9 @@ export function filtrar(s, f, j, fonte) {
   return saida;
 }
 
-/** Alvos possíveis. Alter Ego ou jogador = "AE0"/"AE1"; item da pilha = "P0", "P1"...; carta = número da instância. */
 /**
- * Alvos válidos. Nunca valem: um efeito da pilha que está no meio da resolução (interrompido por Exumar)
+ * Alvos válidos. Alter Ego ou jogador = "AE0"/"AE1"; item da pilha = "P0", "P1"...; DROP = "D0:3"; carta = número da instância.
+ * Nunca valem: um efeito da pilha que está no meio da resolução (interrompido por Exumar)
  * nem as cartas que vão desanexar na limpeza do combate.
  */
 export function alvos(s, tipo, j, fonte) {
@@ -271,6 +284,7 @@ export function alvos(s, tipo, j, fonte) {
   return alvosBrutos(s, tipo, j, fonte).filter((a) => !bloqueados.has(a));
 }
 function alvosBrutos(s, tipo, j, fonte) {
+  if (Array.isArray(tipo)) return tipo.flatMap((f) => alvosBrutos(s, f, j, fonte));
   if (typeof tipo === "object") return filtrar(s, tipo, j, fonte);
   const anexos = (q, f) => s.jogadores[q].anexos.filter((i) => f(dadosDe(s, i)));
   const todos = (f) => [...anexos(0, f), ...anexos(1, f)];
@@ -279,12 +293,15 @@ function alvosBrutos(s, tipo, j, fonte) {
     case "alterEgoRival": return [`AE${outro(j)}`];
     case "defensiva": return todos(ehDefensiva);
     case "acaoDefensiva": return todos((c) => ehDefensiva(c) && c.type === "Ação");
-    case "acaoOfensivaSua": return anexos(j, (c) => ehOfensiva(c) && c.type === "Ação");
     case "outroAnexoSeu": return s.jogadores[j].anexos.filter((i) => i !== fonte);
-    case "cartaNaPilha": return s.pilha.filter((x) => x.tipo === "carta").map((x) => x.id);
     case "cartaRival": return s.pilha.filter((x) => x.tipo === "carta" && x.ctrl !== j).map((x) => x.id);
     case "cartaRivalAte3": return s.pilha.filter((x) => x.tipo === "carta" && x.ctrl !== j && dadosDe(s, x.carta).cost <= 3).map((x) => x.id);
     case "habilidadeAlterEgo": return s.pilha.filter((x) => x.fonte === "AE").map((x) => x.id);
+    // DROPs ativos dos dois lados. Os da mesma cor são iguais: basta um de cada cor, de preferência um que ninguém mirou ainda.
+    case "dropAtivo": return s.jogadores.flatMap((p, q) => [...new Set(p.drops.filter((d) => d.ativo).map((d) => d.cor))].map((cor) => {
+      const lista = p.drops.flatMap((d, k) => (d.ativo && d.cor === cor ? [alvoDrop(q, k)] : []));
+      return lista.findLast((a) => !s.pilha.some((x) => x.alvo === a)) ?? lista.at(-1);
+    }));
     case "tatica": return [...s.jogadores[0].campo, ...s.jogadores[1].campo];
     default: throw new Error(`Tipo de alvo desconhecido: ${tipo}`);
   }

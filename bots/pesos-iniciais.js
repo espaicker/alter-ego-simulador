@@ -17,6 +17,6 @@ export const PESOS_INICIAIS = {
     // Etapa 3
     "jogar:REE-0002", "jogar:REE-0007", "jogar:REA-0002", "jogar:REA-0003", "jogar:REE-0010", "jogar:REA-0007", "jogar:ACE-0006", "jogar:REA-0011",
     "habilidade:TAB-0002:0", "gatilho:ACD-0006:aoAnexar", "destruirEscolha", "prenderTatica",
-    "jogar:ACE-0002", "jogar:ACE-0002:alvo2", "gatilho:ACO-0018:aoAtacar", "gatilho:ACO-0022:aoFimCombate", "gatilho:ACD-0020:aoAnexar"]
+    "jogar:ACO-0014", "jogar:ACE-0002", "jogar:ACE-0002:alvo2", "gatilho:ACO-0018:aoAtacar", "gatilho:ACO-0022:aoFimCombate", "gatilho:ACD-0020:aoAnexar"]
     .flatMap((k) => [[`${k}:rival`, 1], [`${k}:meu`, -4]])),
 };

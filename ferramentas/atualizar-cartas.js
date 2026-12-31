@@ -2,9 +2,10 @@
  * Puxa o banco de cartas do repositório do site e mostra o que mudou.
  *   npm run cartas                 atualiza data/modelo_cartas.json
  *   npm run cartas -- --simular    só mostra as diferenças
- *   npm run cartas -- --imagens    baixa também as imagens que faltam em public/cards/
+ *   npm run cartas -- --imagens    baixa também as imagens novas ou trocadas para public/cards/
  * Só lê o repositório do site; nunca grava nele.
  */
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { implementada } from "../engine/cartas.js";
@@ -16,6 +17,9 @@ const baixar = async (p) => {
   if (!r.ok) throw new Error(`${r.status} ao baixar ${p}`);
   return Buffer.from(await r.arrayBuffer());
 };
+/** Código que o git dá ao arquivo: serve para saber, sem baixar, se a imagem do site é outra. */
+const codigoGit = (b) => createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex");
+const ARVORE = "https://api.github.com/repos/espaicker/Deckbuilder--Alter-ego-2/git/trees/main:public/assets/cards";
 const simular = process.argv.includes("--simular");
 const texto = (await baixar("src/data/modelo_cartas.json")).toString("utf8");
 const novo = JSON.parse(texto).cards, antigo = new Map(JSON.parse(readFileSync(arq("data/modelo_cartas.json"), "utf8")).cards.map((c) => [c.id, c]));
@@ -38,7 +42,16 @@ console.log(mudou ? `${mudou} diferença(s).` : "Nenhuma diferença: o simulador
 if (!simular && mudou) { writeFileSync(arq("data/modelo_cartas.json"), texto); console.log("data/modelo_cartas.json atualizado. Rode npm test."); }
 if (!simular && process.argv.includes("--imagens")) {
   mkdirSync(arq("public/cards/"), { recursive: true });
-  let n = 0;
-  for (const id of ids) if (!existsSync(arq(`public/cards/${id}.jpg`))) { writeFileSync(arq(`public/cards/${id}.jpg`), await baixar(`public/assets/cards/${id}.jpg`)); n++; }
+  const r = await fetch(ARVORE);
+  if (!r.ok) throw new Error(`${r.status} ao listar as imagens do site`);
+  const noSite = new Map((await r.json()).tree.map((x) => [x.path, x.sha]));
+  const baixarEstas = [...ids].filter((id) => {
+    const local = arq(`public/cards/${id}.jpg`);
+    return !existsSync(local) || codigoGit(readFileSync(local)) !== noSite.get(`${id}.jpg`);
+  });
+  const n = baixarEstas.length;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let id; (id = baixarEstas.pop());) writeFileSync(arq(`public/cards/${id}.jpg`), await baixar(`public/assets/cards/${id}.jpg`));
+  }));
   console.log(`${n} imagem(ns) baixada(s) em public/cards/.`);
 }

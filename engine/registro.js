@@ -13,8 +13,9 @@ import { criarPartida, jogadasLegais, aplicar } from "./jogo.js";
  *   2: a partir de 21/12/2026, vários gatilhos ao mesmo tempo pedem a ordem (pendente "ordemGatilhos").
  *   3: a partir de 24/12/2026, limpeza do combate e Exumar no meio de um efeito (ordem e pilha diferentes).
  *   4: depois das respostas de 24/12/2026: as jogadas trazem as cores do pagamento, e as habilidades "uma vez no turno" são rápidas.
+ *   5: a partir de 29/12/2026, textos novos das cartas (28/12): alvos, custos, Vida e habilidades mudaram.
  */
-export const VERSAO_REGISTRO = 4;
+export const VERSAO_REGISTRO = 5;
 
 export const novoRegistro = (decks, semente, pessoas) => ({ versao: VERSAO_REGISTRO, decks, semente, pessoas, acoes: [], vencedor: undefined });
 export const anotar = (r, j, acao) => { r.acoes.push([j, acao]); };

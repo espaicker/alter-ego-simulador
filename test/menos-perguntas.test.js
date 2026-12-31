@@ -119,6 +119,6 @@ test("pagamento automático: a mesa mostra exatamente o que o motor vai usar", (
   assert.deepEqual(p.resposta(1).pagarSozinho, {});
 });
 
-test("o registro continua na versão 4: partidas já gravadas seguem valendo", () => {
-  assert.equal(VERSAO_REGISTRO, 4);
+test("o registro está na versão 5: os textos de 28/12/2026 mudaram as jogadas", () => {
+  assert.equal(VERSAO_REGISTRO, 5);
 });

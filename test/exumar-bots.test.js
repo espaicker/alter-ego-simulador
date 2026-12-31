@@ -58,7 +58,8 @@ test("Burnout: a carta já exumada não é oferecida de novo entre as descartada
   s = assentar(escolher(s, (o) => o.carta === abissal));
   while (s.pendente?.tipo === "exumar") s = assentar(escolher(s, (o) => o.nao));
   assert.ok(s.jogadores[0].descarte.includes(abissal), "resolveu e voltou ao descarte");
-  assert.equal(s.pendente?.tipo, "operacao");
-  assert.ok(s.pendente.opcoes.some((o) => o.carta === outra));
-  assert.ok(!s.pendente.opcoes.some((o) => o.carta === abissal));
+  assert.equal(s.pendente, null);
+  const livres = jogadasLegais(s, 0).filter((a) => a.liberada).map((a) => a.carta);
+  assert.ok(livres.includes(outra));
+  assert.ok(!livres.includes(abissal));
 });

@@ -87,4 +87,21 @@ Leituras usadas sem pergunta, por não haver outra possível:
 | K1 | Ainda não existem decks iniciais oficiais. | — |
 | K2 | Pode sugerir um deck por Alter Ego, pela estratégia de cada um. | Propostas em `sim/decks-iniciais.js` e `docs/DECKS-INICIAIS.md`. |
 
-Não há perguntas de regra em aberto no momento.
+## Respondidas em 28/12/2026
+Decisão do autor: a palavra "alvo" sai do texto das cartas, para facilitar a leitura, e isso conta como mudança de jogo.
+
+| Nº | Resposta | Como o motor faz |
+|---|---|---|
+| V1 | A carta precisa de um alvo para ser jogada; sem a palavra, isso fica implícito. Tudo pode ser alvo (carta anexada, jogador, Alter Ego, DROP, Tática, carta no descarte ou no deck, habilidade na pilha): o que limita é o texto da carta. Silêncio, "a habilidade de um Alter Ego", mira uma habilidade que está na pilha, do seu Alter Ego ou do de um oponente. | Já faz assim: o alvo é escolhido ao jogar, e sem alvo válido a carta não pode ser jogada. Silêncio já aceita os dois lados. |
+| V2 | O alvo muda com a frase. "O seu Alter Ego" é só o que você controla; "de um jogador" é qualquer jogador; "de um oponente" é só de um oponente. | **Mudou em 29/12/2026:** Spark, Arame Farpado, Bola de Fogo, Corrosão, Crematório, Reação em Cadeia, Senda da Navalha, Sinal de Alerta e Veneno Carmesim miram só o oponente. Senda da Navalha escolhe a carta anexada já ao ser jogada. |
+| V3 | Resetar ao Padrão ("uma carta em campo ou anexada ao Alter Ego de um oponente"): a carta em campo pode ser sua ou de um oponente. O "de um oponente" vale só para a carta anexada. | **Mudou em 29/12/2026:** Tática dos dois lados; carta anexada, só do oponente. |
+
+## Em aberto desde 29/12/2026
+Dúvidas dos textos novos. O provisório é o que o motor usa hoje.
+
+| Nº | Pergunta | Provisório |
+|---|---|---|
+| V4 | Burnout: "jogar uma das cartas descartadas pagando o seu custo **até o final do turno**". A carta pode ser jogada a qualquer momento até o turno acabar? No turno do oponente, uma Ação descartada pode ser jogada? | Fica liberada no descarte até o fim do turno, e só uma das duas. Segue o tempo do tipo dela: Ação só no seu turno com a pilha vazia; Reação a qualquer momento. |
+| V5 | Otimizar Recursos perdeu o "durante este turno". A redução espera até a próxima Ação Amarela, mesmo em outro turno? | Sim, espera. |
+| V6 | Ordem do Caçador ("Ative 3 cartas que estejam no seu campo") e Reativar perderam a palavra "desativadas". Ordem do Caçador ainda precisa de 3 cartas desativadas para ser jogada? | Sim, como na C8b. |
+| V7 | Planejar Emboscada, Imprevisto, Descarte de Amostras e Liberdade Condicional escolhem a carta só na resolução. Pela V1 toda carta precisa de um alvo: elas devem escolher já ao serem jogadas, e não poder ser jogadas sem ter o que escolher? | Continuam escolhendo na resolução. |

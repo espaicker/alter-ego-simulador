@@ -10,8 +10,8 @@ Todas têm 50 cartas, no máximo 4 cópias, só as cores do Alter Ego. O monte d
 | Burnout | O oponente perde Vida por efeitos (Bola de Fogo, Ponto de Ignição, Zona de Explosão, Segundo Sol). Isso liga a 2ª habilidade e o Parasita Voraz, e o ataque 5 fecha o jogo. |
 | Spark | Cada compra por efeito vira 1 de dano. Muitas compras baratas (Feixe Rápido, Corrente Súbita, Teia, Voltagem, Conversão Automática), Sobrecarga com a mão cheia e respostas azuis (Queda de Força, Silêncio, Sinal de Alerta). |
 | Kimera | Devolver os próprios anexos para a mão (Troca Instantânea, Tensão Alternada, Carga Seletiva, o "Ao atacar" dela) reativa a Kimera. Disparo Sequenciado, Armadilha e Reforço perene aproveitam os ataques extras. |
-| Dra. Nebula | Descartar do topo (habilidade, Adentrar o Oculto, Compra Abissal, Descarte de Amostras) para exumar de graça e encher o descarte, que encarece as Especiais do oponente e alimenta Iniciais Heresias e Sifão de Vida. |
-| Fenrir | O pacote Roxo de Exumar enche o descarte; a habilidade recicla 3 cartas e dá +1 num anexo, que vira Vida. Reforçar e Olhos de Tigre seguram o jogo. |
+| Dra. Nebula | Descartar do topo (habilidade, Adentrar o Oculto, Compra Abissal, Descarte de Amostras) para exumar de graça e encher o descarte, que encarece as Especiais do oponente e alimenta Iniciar Heresias e Sifão de Vida. |
+| Fenrir | O pacote Roxo de Exumar enche o descarte; a habilidade dá +2 num anexo todo turno, o que também vira Vida. Reforçar e Olhos de Tigre seguram o jogo. |
 
 ## Listas
 
@@ -36,7 +36,7 @@ DROPs: 6 Amarelo / 4 Azul
 ### Dra. Nebula · Exumar
 DROPs: 7 Roxo / 3 Amarelo
 
-**Roxo** (39): 4x Compra Abissal, 4x Cerimônia Fúnebre, 4x Adentrar o Oculto, 3x Iniciais Heresias, 3x Busca Oculta, 3x Receptáculo Amaldiçoado, 3x Troca Equivalente, 3x Veneno Carmesim, 2x Descarte de Amostras, 2x Retomar, 2x A qualquer custo, 2x Garganta do Diabo, 2x Enfermidade Pulsante, 2x Sifão de Vida
+**Roxo** (39): 4x Compra Abissal, 4x Cerimônia Fúnebre, 4x Adentrar o Oculto, 3x Iniciar Heresias, 3x Busca Oculta, 3x Receptáculo Amaldiçoado, 3x Troca Equivalente, 3x Veneno Carmesim, 2x Descarte de Amostras, 2x Retomar, 2x A qualquer custo, 2x Garganta do Diabo, 2x Enfermidade Pulsante, 2x Sifão de Vida
 **Amarelo** (11): 4x Aparar, 3x Reflexo Colateral, 2x Lucro de Ativos, 2x Relembrar
 
 ### Spark · Sobrecarga de compras
@@ -46,7 +46,20 @@ DROPs: 6 Azul / 4 Vermelho
 **Vermelho** (15): 4x Bola de Fogo, 3x Ponto de Ignição, 3x Golpe Surpresa, 3x Queima de Arquivo, 2x Reação em Cadeia
 
 
-## Como se saíram no simulador
+## Como se saíram com os textos novos (29/12/2026)
+Mesmas listas, bot `inicial`, 40 partidas por confronto. Vitórias do deck da linha contra o da coluna:
+
+| | Burnout | Spark | Kimera | Nebula | Fenrir | Total |
+|---|---|---|---|---|---|---|
+| **Burnout** | – | 40 | 40 | 39 | 8 | 127/160 (79%) |
+| **Spark** | 0 | – | 38 | 39 | 1 | 78/160 (49%) |
+| **Kimera** | 0 | 2 | – | 15 | 0 | 17/160 (11%) |
+| **Nebula** | 1 | 1 | 25 | – | 7 | 34/160 (21%) |
+| **Fenrir** | 32 | 39 | 40 | 33 | – | 144/160 (90%) |
+
+Fenrir passou de 66% para 90%. O suspeito principal é a habilidade: +2 por turno (era +1), sem precisar de 3 cartas no descarte. As listas não foram refeitas para os textos novos: Medida Restritiva, por exemplo, deixou de ser uma Ofensiva no deck da Kimera.
+
+## Como se saíram no simulador (textos de 24/12/2026)
 Bot `inicial` (o de bom senso, sem treino), 40 partidas por confronto, metade com cada deck começando. Vitórias do deck da linha contra o da coluna:
 
 | | Burnout | Spark | Kimera | Nebula | Fenrir | Total |

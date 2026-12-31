@@ -6,7 +6,7 @@
  */
 import {
   comprar, perderVida, mover, atributo, inst, dadosDe, registrar, nomeJ, outro, destruir, anexar,
-  devolverMao, descartarTopoDe, alvos, ganharPontos, crescer, virar, ativarDropDaCor, embaralharDeck,
+  devolverMao, descartarTopoDe, alvos, ganharPontos, crescer, virar, ativarDropDaCor, embaralharDeck, lerAlvoDrop,
 } from "./nucleo.js";
 
 /** Preenchido por jogo.js: formas legais de jogar uma carta (evita importação circular). */
@@ -34,7 +34,7 @@ const ganhar = (s, j, n) => {
 };
 
 export const OPERACOES = {
-  comprar(s, ctx, n) { comprar(s, ctx.ctrl, n, true); },
+  comprar(s, ctx, n) { ctx.mem.fez = comprar(s, ctx.ctrl, n, true) > 0; },
 
   perderVida(s, ctx, quem, n) {
     const j = quem === "voce" ? ctx.ctrl : quem === "oponentes" ? outro(ctx.ctrl) : jogadorDoAlvo(ctx);
@@ -56,14 +56,11 @@ export const OPERACOES = {
     perderVida(s, jogadorDoAlvo(ctx), n, ctx.ctrl, ctx.fonte);
     ganhar(s, ctx.ctrl, n);
   },
-  /** Senda da Navalha: escolhe uma carta anexada ao Alter Ego alvo; ele perde Vida igual ao atributo dela. */
-  perderVidaAtributoAnexo(s, ctx) {
-    const j = jogadorDoAlvo(ctx), lista = s.jogadores[j].anexos;
-    if (!lista.length) return;
-    const r = escolhaObrigatoria(ctx, "Escolha a carta anexada", lista);
-    if (r.pede) return r.pede;
-    const n = atributo(s, r.carta);
-    if (n) perderVida(s, j, n, ctx.ctrl, ctx.fonte);
+  /** Senda da Navalha: o Alter Ego que está com a carta alvo perde Vida igual ao atributo dela. */
+  donoPerdeVidaAtributo(s, ctx) {
+    if (!presente(s, ctx.alvo, ["anexos"])) return;
+    const n = atributo(s, ctx.alvo);
+    if (n) perderVida(s, inst(s, ctx.alvo).dono, n, ctx.ctrl, ctx.fonte);
   },
 
   perderResistencia(s, ctx, n) {
@@ -80,15 +77,6 @@ export const OPERACOES = {
   fonteGanhaPorDescarte(s, ctx, cada) {
     const n = Math.floor(s.jogadores[ctx.ctrl].descarte.length / cada);
     if (n && presente(s, ctx.fonte)) ganharPontos(s, ctx.fonte, n, "permanente", ctx.ctrl);
-  },
-  /** Fenrir: uma carta anexada ao seu Alter Ego (você escolhe) ganha n. */
-  ganharAnexoSeu(s, ctx, n) {
-    const lista = s.jogadores[ctx.ctrl].anexos;
-    if (!lista.length) return;
-    const r = escolhaObrigatoria(ctx, `Escolha a carta anexada que ganha ${n}`, lista);
-    if (r.pede) return r.pede;
-    ganharPontos(s, r.carta, n, "permanente", ctx.ctrl);
-    registrar(s, `${dadosDe(s, r.carta).name} ganha ${n} (${atributo(s, r.carta)}).`);
   },
   danoBaseProximoCombate(s, ctx, n) { s.jogadores[ctx.ctrl].danoBaseExtra += n; },
 
@@ -135,19 +123,6 @@ export const OPERACOES = {
     const r = escolhaObrigatoria(ctx, "Escolha a carta do descarte que vai para a mão", lista);
     if (r.pede) return r.pede;
     mover(s, r.carta, "mao");
-  },
-  /** Fenrir: n cartas do seu descarte vão para o fundo do deck, na ordem em que você escolher. */
-  descarteParaFundo(s, ctx, n) {
-    ctx.mem.fundo ??= 0;
-    const desc = s.jogadores[ctx.ctrl].descarte;
-    if (ctx.resposta) { mover(s, pegar(ctx).carta, "deck"); ctx.mem.fundo++; }
-    if (ctx.mem.fundo < n && desc.length) {
-      if (desc.length > 1) return pedir(ctx, `Escolha a carta do descarte que vai para o fundo do deck (${ctx.mem.fundo + 1} de ${n})`, desc.map((carta) => ({ carta })));
-      mover(s, desc[0], "deck"); ctx.mem.fundo++;
-    }
-    ctx.mem.fez = ctx.mem.fundo >= n;
-    if (ctx.mem.fundo) registrar(s, `${nomeJ(s, ctx.ctrl)} põe ${ctx.mem.fundo} carta(s) do descarte no fundo do deck.`);
-    delete ctx.mem.fundo;
   },
   /** Garganta do Diabo: uma carta do seu descarte vai para o topo do deck. */
   descarteParaTopo(s, ctx) {
@@ -295,13 +270,12 @@ export const OPERACOES = {
     if (!ctx.resposta) return pedir(ctx, "Qual jogador descarta a carta do topo do deck?", [{ jogador: ctx.ctrl }, { jogador: outro(ctx.ctrl) }]);
     descartarTopoDe(s, pegar(ctx).jogador, 1, ctx.ctrl);
   },
-  jogarDescartada(s, ctx) {
-    if (!ctx.resposta) {
-      const opcoes = ctx.mem.descartadas.flatMap((i) => ganchos.formasLivres(s, ctx.ctrl, i));
-      return opcoes.length ? pedir(ctx, "Você pode jogar uma das cartas descartadas, pagando o custo", [{ nao: true }, ...opcoes]) : undefined;
-    }
-    const r = pegar(ctx);
-    if (!r.nao) ctx.mem.jogar = r;
+  /** Burnout: até o final do turno, você pode jogar uma das cartas que este efeito descartou, pagando o custo (V4). */
+  liberarDescartadas(s, ctx) {
+    const lista = ctx.mem.descartadas.filter((i) => presente(s, i, ["descarte"]));
+    if (!lista.length) return;
+    s.jogadores[ctx.ctrl].liberadas.push(lista);
+    registrar(s, `${nomeJ(s, ctx.ctrl)} pode jogar do descarte, até o final do turno: ${lista.map((i) => dadosDe(s, i).name).join(" ou ")}.`);
   },
 
   /**
@@ -326,7 +300,7 @@ export const OPERACOES = {
    */
   jogarDaMaoReduzida(s, ctx, f, valor) {
     if (!ctx.resposta) {
-      const mao = alvos(s, { zona: "mao", de: "seu", ...f }, ctx.ctrl);
+      const mao = alvos(s, { zona: "mao", de: "seu", ...f }, ctx.ctrl, ctx.fonte);
       const opcoes = mao.flatMap((i) => ganchos.formasDeJogar(s, ctx.ctrl, i, valor));
       return opcoes.length ? pedir(ctx, `Você pode jogar agora uma carta com o custo reduzido em ${valor}`, [{ nao: true }, ...opcoes]) : undefined;
     }
@@ -359,6 +333,13 @@ export const OPERACOES = {
   },
 
   /* ---- DROPs, ativar e efeitos com prazo ---- */
+  /** Medida Restritiva: o DROP alvo é desativado. Não conta como o dono desativando (Tributo Vital). */
+  desativarDropAlvo(s, ctx) {
+    const { j, k, drop } = lerAlvoDrop(s, ctx.alvo);
+    if (!drop?.ativo) return;
+    virar(s, j, `D${k}`, false);
+    registrar(s, `1 DROP ${drop.cor} de ${nomeJ(s, j)} é desativado.`);
+  },
   ativarDrop(s, ctx, cor) {
     const p = s.jogadores[ctx.ctrl], inativos = p.drops.filter((d) => !d.ativo && (!cor || d.cor === cor));
     if (!inativos.length) return;
@@ -450,7 +431,7 @@ export const OPERACOES = {
     s.efeitos.push({ tipo, ctrl: ctx.ctrl, fonte: ctx.fonte, ate: "inicioTurno" });
     registrar(s, `${dadosDe(s, ctx.fonte).name}: vale até o começo do próximo turno de ${nomeJ(s, ctx.ctrl)}.`);
   },
-  /** A próxima carta jogada da mão que passar no filtro custa `valor` a menos. prazo "turno" = só neste turno. */
+  /** A próxima carta jogada da mão que passar no filtro custa `valor` a menos. prazo "turno" = só neste turno; sem prazo, espera a carta. */
   reduzirProxima(s, ctx, filtro, valor, prazo) {
     s.jogadores[ctx.ctrl].reducoes.push({ ...filtro, valor, ate: prazo });
   },

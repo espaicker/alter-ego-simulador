@@ -67,10 +67,9 @@ test("REGRAS exemplo 1: Spark + Feixe Rápido contra Burnout + Arame Farpado", (
   s = agir(s, { tipo: "atacar" });
   s = escolher(s, (o) => o.usar === false);
   s = assentar(s);
-  assert.equal(s.jogadores[1].vida, 35, "4 de ataque, 1 absorvido");
+  assert.equal(s.jogadores[1].vida, 40 - 3, "4 de ataque, 1 absorvido");
   assert.ok(s.jogadores[1].descarte.includes(arame));
-  assert.ok(s.jogadores[0].anexos.includes(feixe), "só desanexa depois que os efeitos do fim do combate resolvem");
-  s = assentar(escolher(s, (o) => o.alvo === "AE0"));
+  assert.equal(s.pendente, null, "o alvo é só o oponente: não pergunta");
   assert.ok(s.jogadores[0].descarte.includes(feixe));
   assert.equal(s.jogadores[0].vida, 34, "Arame Farpado tira 2");
   assert.equal(s.fase, "principal");
@@ -81,7 +80,7 @@ test("REGRAS exemplo 2: a defesa mais abaixo recebe primeiro e o excedente passa
   let s = partida({ turno: 3 });
   const olhos = por(s, 1, "ACD-0011", "anexos"), vital = por(s, 1, "ACD-0012", "anexos");
   s = assentar(escolher(agir(s, { tipo: "atacar" }), (o) => o.usar === false));
-  assert.equal(s.jogadores[1].vida, 38);
+  assert.equal(s.jogadores[1].vida, 40);
   assert.ok(s.jogadores[1].descarte.includes(vital));
   assert.equal(atributo(s, olhos), 1);
   s = escolher(passarDois(s), (o) => !o.cores.length);
@@ -96,7 +95,7 @@ test("exemplo do autor: defesas 3 e 2 sofrendo 4", () => {
   s = assentar(escolher(agir(s, { tipo: "atacar" }), (o) => o.usar === false));
   assert.ok(s.jogadores[1].descarte.includes(primeira));
   assert.equal(atributo(s, segunda), 1);
-  assert.equal(s.jogadores[1].vida, 38);
+  assert.equal(s.jogadores[1].vida, 40);
 });
 
 test("REGRAS exemplo 3: resposta resolve primeiro; comprar dispara o Spark", () => {
@@ -115,14 +114,14 @@ test("REGRAS exemplo 3: resposta resolve primeiro; comprar dispara o Spark", () 
   assert.ok(s.jogadores[1].descarte.includes(ign));
   s = passarDois(s);
   assert.equal(s.jogadores[0].mao.length, mao + 1);
-  s = assentar(escolher(s, (o) => o.alvo === "AE1"));
-  assert.equal(s.jogadores[1].vida, 37);
+  s = assentar(s); // Spark: só o oponente pode ser alvo
+  assert.equal(s.jogadores[1].vida, 40 - 1);
 });
 
 test("a compra normal do turno não dispara o Spark", () => {
   const s = partida({ turno: 3 });
   assert.equal(s.pilha.length, 0);
-  assert.equal(s.jogadores[1].vida, 38);
+  assert.equal(s.jogadores[1].vida, 40);
 });
 
 test("Ação não pode ser jogada em resposta nem no turno do oponente; Reação pode", () => {
@@ -172,7 +171,7 @@ test("Improvisar: joga do descarte e vai para o fundo do deck", () => {
   let s = partida();
   const ign = por(s, 0, "REE-0001", "descarte");
   s = passarDois(agir(s, { tipo: "jogar", carta: ign, alvo: "AE1" }));
-  assert.equal(s.jogadores[1].vida, 37);
+  assert.equal(s.jogadores[1].vida, 40 - 1);
   assert.equal(s.jogadores[0].deck.at(-1), ign);
 });
 
@@ -211,9 +210,9 @@ test("Frenesi, Beijo do Vampiro e Hostilidade Superior entram na conta do combat
   const f = por(s, 1, "ACO-0017", "mao");
   por(s, 1, "ACO-0008", "anexos");
   s = assentar(agir(s, { tipo: "jogar", carta: f }));
-  assert.equal(s.jogadores[1].vida, 36);
+  assert.equal(s.jogadores[1].vida, 40 - 2);
   s = assentar(agir(s, { tipo: "atacar" }));
-  assert.equal(s.jogadores[1].vida, 37, "Beijo do Vampiro cura 1");
+  assert.equal(s.jogadores[1].vida, 40 - 2 + 1, "Beijo do Vampiro cura 1");
   assert.equal(s.jogadores[0].vida, 36 - (5 + 4 + 1 - 1), "menos a defesa 1 do Spark");
 
   let h = partida({ turno: 3 });
@@ -221,7 +220,7 @@ test("Frenesi, Beijo do Vampiro e Hostilidade Superior entram na conta do combat
   h = assentar(agir(h, jogadasLegais(h, 0).find((a) => a.tipo === "habilidade")));
   h = assentar(agir(h, { tipo: "atacar" }));
   if (h.pendente) h = assentar(escolher(h, (o) => o.usar === false));
-  assert.equal(h.jogadores[1].vida, 38 - 4);
+  assert.equal(h.jogadores[1].vida, 40 - 4);
   assert.equal(h.jogadores[0].danoBaseExtra, 0, "vale só um combate");
 });
 
@@ -243,7 +242,7 @@ test("Burnout: primeira habilidade uma vez por turno; a segunda exige ter causad
   assert.deepEqual(habs(s), [1]);
   const desc = s.jogadores[1].descarte.length;
   s = passarDois(agir(s, { tipo: "habilidade", fonte: "AE", n: 1 }));
-  if (s.pendente) s = escolher(s, (o) => o.nao);
+  assert.equal(s.pendente, null);
   assert.equal(s.jogadores[1].descarte.length, desc + 2);
 });
 
@@ -257,7 +256,7 @@ test("Táticas: Segundo Sol, Sétima Lua Cheia e Dissipação", () => {
   assert.equal(s.cartas[sol].ativo, false);
   s = assentar(agir(passar(s), { tipo: "jogar", carta: dis, alvo: sol }));
   assert.ok(s.jogadores[1].mao.includes(sol));
-  assert.equal(s.jogadores[1].vida, 39, "Sétima Lua Cheia vê a Tática sair");
+  assert.equal(s.jogadores[1].vida, 40 + 1, "Sétima Lua Cheia vê a Tática sair");
 });
 
 test("deck vazio só é derrota na própria etapa de compra", () => {
@@ -318,10 +317,12 @@ test("habilidade rápida vale no turno do oponente e responde a Reação", () =>
   let s = partida({ turno: 3 });
   darDrops(s, 0, "Vermelho", 1);
   s = agir(s, { tipo: "jogar", carta: por(s, 0, "REE-0001", "mao"), alvo: "AE1" });
-  // Burnout: "Uma vez durante o turno" é rápida (autor, 24/12/2026). A segunda ("durante o seu turno") não.
+  // Burnout: "Uma vez durante o turno" é rápida (autor, 24/12/2026). A segunda também, desde 28/12/2026,
+  // mas exige que um oponente tenha perdido Vida pelos seus efeitos neste turno.
   const habs = jogadasLegais(s, 1).filter((a) => a.tipo === "habilidade");
   assert.ok(habs.length && habs.every((a) => a.fonte === "AE" && a.n === 0));
-  assert.equal(COMPORTAMENTO["AE-0001"].habilidades[1].rapida, undefined);
+  s.jogadores[1].causouPerda = true;
+  assert.ok(jogadasLegais(s, 1).some((a) => a.fonte === "AE" && a.n === 1));
 });
 
 test("sem monte de DROPs no deck, cada jogador escolhe 10 entre 20 antes do dado", () => {
@@ -343,16 +344,16 @@ test("cancelar: a carta de anexar pode ser cancelada antes de anexar", () => {
   s = agir(s, { tipo: "jogar", carta: f });
   s = assentar(agir(s, { tipo: "jogar", carta: q, alvo: s.pilha[0].id }));
   assert.ok(s.jogadores[0].descarte.includes(f) && !s.jogadores[0].anexos.length);
-  assert.equal(s.jogadores[0].vida, 38, "Ao anexar não disparou");
+  assert.equal(s.jogadores[0].vida, 40, "Ao anexar não disparou");
 });
 
-test("cancelar: Queda de Força só no oponente; Sinal de Alerta também na própria carta, que vai ao topo", () => {
+test("cancelar: Queda de Força e Sinal de Alerta só em carta do oponente; Sinal a põe no topo do deck dele", () => {
   let s = partida({ turno: 3 });
-  darDrops(s, 0, "Azul", 6);
-  const feixe = por(s, 0, "ACO-0003", "mao"), queda = por(s, 0, "REE-0003", "mao"), sinal = por(s, 0, "REE-0011", "mao");
-  s = passar(agir(s, { tipo: "jogar", carta: feixe }));
-  assert.ok(!jogadasLegais(s, 0).some((a) => a.carta === queda));
-  s = assentar(agir(s, { tipo: "jogar", carta: sinal, alvo: s.pilha[0].id }));
+  darDrops(s, 0, "Azul", 6); darDrops(s, 1, "Azul", 5);
+  const feixe = por(s, 0, "ACO-0003", "mao"), queda = por(s, 0, "REE-0003", "mao"), sinal = por(s, 0, "REE-0011", "mao"), dele = porQualquer(s, 1, "REE-0011", "mao");
+  s = agir(s, { tipo: "jogar", carta: feixe });
+  assert.ok(!jogadasLegais(passar(s), 0).some((a) => [queda, sinal].includes(a.carta)));
+  s = assentar(agir(s, { tipo: "jogar", carta: dele, alvo: s.pilha[0].id }));
   assert.equal(s.jogadores[0].deck[0], feixe);
 });
 

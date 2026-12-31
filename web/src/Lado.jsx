@@ -116,13 +116,13 @@ function MonteDrops({ j, p }) {
 }
 
 function Descarte({ ctx, j, p, jogadasDe, abrirDescarte, focar }) {
-  const topo = p.descarte.at(-1), improvisa = p.descarte.some((i) => jogadasDe(i).length);
+  const topo = p.descarte.at(-1), daqui = p.descarte.flatMap(jogadasDe), improvisa = daqui.length > 0;
   return (
     <div id={`descarte-${j}`} className={`monte descarte ${improvisa ? "tem-jogada" : ""}`}>
       {topo !== undefined
         ? <Carta dados={dadosInst(ctx, topo)} classe="m" clicavel marcada={improvisa} onClick={() => abrirDescarte(j)} onFoco={focar} titulo={`Ver o descarte de ${ctx.nome(j)}`} />
         : <div className="carta vazia m" />}
-      <small><Icone nome="descarte" /> {improvisa ? "Improvisar" : "Descarte"} <b>{p.descarte.length}</b></small>
+      <small><Icone nome="descarte" /> {improvisa ? (daqui.some((a) => a.liberada) ? "Jogar" : "Improvisar") : "Descarte"} <b>{p.descarte.length}</b></small>
     </div>
   );
 }

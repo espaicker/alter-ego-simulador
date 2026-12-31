@@ -34,8 +34,8 @@ export const INICIAL_NEBULA = monta("Dra. Nebula · Exumar", "AE-0005", { Roxo: 
 ]);
 
 /**
- * Fenrir: o pacote Roxo de Exumar enche o descarte, que a habilidade recicla (3 cartas para o fundo e +1 num anexo,
- * que vira Vida). Reforçar e Olhos de Tigre seguram o jogo. Foi a versão que melhor se saiu no simulador:
+ * Fenrir: o pacote Roxo de Exumar enche o descarte, que alimenta Retomar e Ursa Maior; a habilidade dá +2 num anexo por
+ * turno, que também vira Vida. Reforçar e Olhos de Tigre seguram o jogo. Foi a versão que melhor se saiu no simulador:
  * uma lista só de Reforçar (mais Verde) perdeu bem mais.
  */
 export const INICIAL_FENRIR = monta("Fenrir · Exumar e Reforçar", "AE-0002", { Verde: 4, Roxo: 6 }, [

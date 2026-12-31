@@ -41,6 +41,10 @@ export function nomeAlvo(ctx, alvo) {
     const j = Number(alvo.slice(2));
     return `${aeDe(ctx, j).name} (${ctx.nome(j)})`;
   }
+  if (typeof alvo === "string" && alvo.startsWith("D")) { // DROP: "D<jogador>:<posição>"
+    const [j, k] = alvo.slice(1).split(":").map(Number);
+    return `DROP ${ctx.v.jogadores[j].drops[k].cor} (${ctx.nome(j)})`;
+  }
   if (typeof alvo === "string") {
     const item = ctx.v.pilha.find((x) => x.id === alvo);
     return item ? `${tituloItem(ctx, item)} na pilha` : "item da pilha";
@@ -55,7 +59,7 @@ export const textoPagamento = (pag) => (pag ? `pagando ${Object.entries(pag).map
 export function agruparPagamentos(lista) {
   const grupos = new Map();
   for (const a of lista) {
-    const chave = JSON.stringify([a.tipo, a.carta, a.fonte, a.n, a.alvo, a.alvo2, a.descarta, a.reducao]);
+    const chave = JSON.stringify([a.tipo, a.carta, a.fonte, a.n, a.alvo, a.alvo2, a.descarta, a.reducao, a.liberada]);
     if (!grupos.has(chave)) grupos.set(chave, []);
     grupos.get(chave).push(a);
   }
@@ -76,7 +80,7 @@ export function rotuloJogada(ctx, a) {
       return t;
     }
     case "jogar": {
-      const p = ctx.v.jogadores[ctx.eu], doDescarte = Array.isArray(p.descarte) && p.descarte.includes(a.carta) && !ctx.v.pendente; // no Exumar é "Jogar"
+      const p = ctx.v.jogadores[ctx.eu], doDescarte = Array.isArray(p.descarte) && p.descarte.includes(a.carta) && !ctx.v.pendente && !a.liberada; // no Exumar e na habilidade do Burnout é "Jogar"
       let t = `${doDescarte ? "Improvisar" : "Jogar"} ${nomeCarta(ctx, a.carta)}`;
       if (a.alvo !== undefined) t += ` → ${nomeAlvo(ctx, a.alvo)}`;
       if (a.alvo2 !== undefined) t += ` e ${nomeAlvo(ctx, a.alvo2)}`;

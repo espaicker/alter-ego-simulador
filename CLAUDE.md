@@ -14,7 +14,7 @@ Simulador de partidas do card game Alter Ego, no navegador. Referência de exper
 - `npm run sim -- 500`: 500 partidas entre bots. Aceita `aleatorio`, `inicial`, `aprendiz` e `previsor` para cada lado e, depois, um deck de `sim/decks.js` para cada lado (ex.: `npm run sim -- 300 inicial inicial KIMERA NEBULA`).
 - `npm run relatorio -- 20`: todos os confrontos entre os decks de teste, com vitórias por deck e por carta, em `relatorios/`. O segundo argumento escolhe o bot (`inicial`, `aprendiz` ou `previsor`, o que simula jogadas à frente).
 - `npm run aprender`: treina o bot com `partidas/*.json`.
-- `npm run cartas`: atualiza as cartas a partir do repositório do site (só leitura). Com `-- --imagens`, baixa as imagens para `public/cards/`.
+- `npm run cartas`: atualiza as cartas a partir do repositório do site (só leitura). Com `-- --imagens`, baixa as imagens novas ou trocadas para `public/cards/`.
 - `npm run mesa`: compila a mesa (`web/`) e abre o servidor em http://localhost:3001 (no celular, o endereço da rede que ele mostra). `PORTA=xxxx` muda a porta.
 - Partida online: na tela inicial, "Online (outro aparelho)" cria uma sala; o link `#sala=CODIGO` serve para o oponente entrar. Publicação: `render.yaml`.
 - `npm run servidor` + `npm run web`: para mexer na mesa com recarga automática (Vite em :5173, servidor em :3001).

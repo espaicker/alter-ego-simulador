@@ -5,6 +5,14 @@
 - `data/correcoes.json` guarda o que está diferente nas imagens. O motor usa a imagem quando as duas versões discordam.
 - O ideal é corrigir no site. Quando isso acontecer, `npm run cartas` avisa quais correções podem sair.
 
+## Situação em 29/12/2026
+Textos, números e imagens novos trazidos do site (95 cartas mudaram; 87 imagens). Falta no site e na carta impressa:
+- **Retomar (REA-0009):** está escrito "exeto"; o certo é "exceto". O simulador já mostra a grafia certa (`data/correcoes.json`).
+- **Reforçar** falta no campo `keywords` de Trilha de Expedição (ACD-0008) e Vitalidade Feroz (ACD-0012). O simulador completa.
+- **Reforço perene (ACO-0020):** o texto diz "Reforço Perene anexada", e o nome da carta é "Reforço perene".
+
+`npm run cartas -- --imagens` agora baixa também as imagens que mudaram, não só as que faltam.
+
 ## Situação em 18/12/2026
 O site foi corrigido e virou a referência do simulador. Só sobrou uma coisa nos dados:
 - Palavras-chave faltando no campo `keywords`: Premeditar em Expansão Voltaica (TAS-0003) e Reforçar em Trilha de Expedição (ACD-0008) e Vitalidade Feroz (ACD-0012). O texto está certo; o simulador completa o campo.
@@ -16,7 +24,7 @@ Corrigidas para a impressão pelo autor em 18/12/2026.
 ## Combinação infinita
 **Serenidade do Predador: resolvido.** O efeito novo não deixa ativar outra Serenidade do Predador, então ela não reativa a si mesma nem forma laço com outra cópia.
 
-**Retomar (REA-0009): resolvido no simulador, falta o site.** "Escolha uma carta alvo de custo 2 ou menor em seu descarte e jogue-a sem pagar o seu custo."
+**Retomar (REA-0009): resolvido; o site já diz "exceto por Retomar" desde 29/12/2026 (com erro de grafia).** Texto antigo: "Escolha uma carta alvo de custo 2 ou menor em seu descarte e jogue-a sem pagar o seu custo."
 Com duas cópias: a primeira resolve e joga a segunda do descarte; depois vai para o descarte; a segunda resolve e joga a primeira de volta, e assim por diante, sem custo.
 Hoje o laço não dá vantagem, mas qualquer carta futura que dispare "toda vez que você jogar uma carta" o torna infinito. Correção sugerida, no mesmo modelo de Segunda Chance: "exceto por Retomar".
 

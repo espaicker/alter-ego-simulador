@@ -167,7 +167,8 @@ export default function Mesa({ endereco, cartas, aoSair, irPara }) {
 
   // Setas da pilha: origem → efeito (contínua) e efeito → alvo (tracejada).
   const ligacoes = [];
-  const idAlvo = (alvo) => (typeof alvo === "string" ? (alvo.startsWith("AE") ? `ae-${alvo.slice(2)}` : `p-${alvo}`) : `c-${alvo}`);
+  const idAlvo = (alvo) => (typeof alvo !== "string" ? `c-${alvo}` : alvo.startsWith("AE") ? `ae-${alvo.slice(2)}`
+    : alvo.startsWith("D") ? `d-${alvo.slice(1).replace(":", "-")}` : `p-${alvo}`);
   const itens = [...v.pilha];
   if (v.resolvendo) itens.push({ ...v.resolvendo, id: `R${v.resolvendo.id ?? ""}` });
   for (const item of itens) {

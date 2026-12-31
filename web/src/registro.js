@@ -12,13 +12,13 @@ const TIPOS = [
   ["destruida", / é destruída\.$/, "dano"],
   ["ataque", / declara combate\.$/, "jogadas"],
   ["jogada", / joga /, "jogadas"],
-  ["habilidade", / usa a habilidade de /, "jogadas"],
+  ["habilidade", / usa a habilidade de | pode jogar do descarte, /, "jogadas"],
   ["cancelada", / é cancelada\.$/, "jogadas"],
   ["anexo", / é anexada a /, "jogadas"],
   ["compra", / compra \d+\.$/],
   ["descarte", / descarta | vai para o descarte /],
   ["volta", / volta para a mão\.$| para o (topo|fundo) do deck\.$| no fundo do deck\.$/],
-  ["ativa", / ativa (1 DROP|o Alter Ego)| é ativada\.$/],
+  ["ativa", / ativa (1 DROP|o Alter Ego)| é ativada\.$| é desativado\.$/],
   ["ponto", / ganha \d+ \(\d+\)\.$/],
 ];
 export const FILTROS = [["tudo", "Tudo"], ["jogadas", "Jogadas"], ["dano", "Dano"]];

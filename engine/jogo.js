@@ -13,7 +13,7 @@ import { validateDeck } from "../referencia/deckRules.js";
 import {
   outro, inst, dadosDe, compDe, registrar, nomeJ, ehDefensiva, ehOfensiva, atributo, dropsAtivos,
   pagarDrops, disparar, empilhar, perderVida, comprar, retirar, mover, destruir, alvos, formasDePagar,
-  evento, virar, tirarVida, puxar, embaralharDeck,
+  evento, virar, tirarVida, puxar, embaralharDeck, lerAlvoDrop,
 } from "./nucleo.js";
 
 export { atributo, pagamentoAutomatico, textoPagamento } from "./nucleo.js";
@@ -64,6 +64,7 @@ export function criarPartida(decks, semente = 1, regras = {}) {
       monteDrops: d.dropPile ? Object.fromEntries(ae.colors.map((c) => [c, d.dropPile[c] ?? 0])) : null,
       usos: {}, causouPerda: false, danoBaseExtra: 0, semDeckNaCompra: false,
       reducoes: [], descartouTopo: 0, aeAtivadoPorEfeito: false,
+      liberadas: [], // grupos de cartas do descarte: até o final do turno, pode jogar uma de cada grupo (Burnout)
     };
     for (const [id, q] of Object.entries(d.mainDeck)) for (let k = 0; k < q; k++) {
       s.cartas.push({ id, dono: j, ativo: true, bonus: 0, bonusTurno: 0, dano: 0 });
@@ -142,7 +143,7 @@ function etapaFinal(s) {
   // Reforço perene: desanexa no final do seu turno, tendo atacado ou não (C10).
   for (const i of [...s.jogadores[s.ativo].anexos]) if (compDe(s, i).desanexaFimTurno) mover(s, i, "descarte");
   s.cartas.forEach((k) => { k.bonusTurno = 0; });
-  s.jogadores.forEach((q) => { q.reducoes = q.reducoes.filter((r) => r.ate !== "turno"); });
+  s.jogadores.forEach((q) => { q.reducoes = q.reducoes.filter((r) => r.ate !== "turno"); q.liberadas = []; });
   s.ativo = outro(s.ativo);
   iniciarTurno(s);
 }
@@ -238,8 +239,14 @@ const corExigida = (s, i) => (compDe(s, i).transpor ? null : dadosDe(s, i).color
 function formasDeJogar(s, j, i, gratis = false, reducao = 0) {
   const comp = compDe(s, i), p = s.jogadores[j];
   if (!gratis && dropsAtivos(s, j, corExigida(s, i)) < custoDe(s, i, reducao)) return [];
+  if (comp.soUmaAnexada && p.anexos.some((x) => inst(s, x).id === inst(s, i).id)) return []; // Reforço perene
   const descartes = comp.custoDescarte ? p.mao.filter((x) => x !== i) : [undefined];
-  const lista = comp.alvo ? alvos(s, comp.alvo, j, i) : [undefined];
+  let lista = comp.alvo ? alvos(s, comp.alvo, j, i) : [undefined];
+  // Medida Restritiva: um DROP seu que vai pagar o custo já conta como desativado, então não serve de alvo.
+  if (comp.alvo === "dropAtivo" && !gratis) lista = lista.filter((a) => {
+    const alvo = lerAlvoDrop(s, a);
+    return alvo.j !== j || alvo.drop.cor !== corExigida(s, i) || dropsAtivos(s, j, alvo.drop.cor) > custoDe(s, i, reducao);
+  });
   // Segundo alvo (Crematório). Sem alvo válido, a carta não pode ser jogada (C5).
   const lista2 = comp.alvo2 ? alvos(s, comp.alvo2, j, i) : [undefined];
   if (comp.exigeDesativadas) {
@@ -262,14 +269,14 @@ function formasDeJogar(s, j, i, gratis = false, reducao = 0) {
 /** Para cartas jogadas por efeito, na hora (Torre Bélica, Sexto Sentido): o tipo precisa permitir este momento. */
 const podeJogarAgora = (s, j, i) => dadosDe(s, i).type === "Reação" || (s.fase === "principal" && s.ativo === j && !s.pilha.length);
 ganchos.formasDeJogar = (s, j, i, reducao = 0) => (podeJogarAgora(s, j, i) ? formasDeJogar(s, j, i, false, reducao) : []);
-ganchos.formasLivres = (s, j, i) => formasDeJogar(s, j, i);
 ganchos.formasGratis = (s, j, i) => formasDeJogar(s, j, i, true);
 
 function colocarNaPilha(s, j, a) {
   const i = a.carta, c = dadosDe(s, i), comp = compDe(s, i);
-  const p = s.jogadores[j], improvisada = p.descarte.includes(i) && !a.daHabilidade, daMao = p.mao.includes(i);
+  const p = s.jogadores[j], improvisada = p.descarte.includes(i) && !a.daHabilidade && !a.liberada, daMao = p.mao.includes(i);
   if (!a.gratis) pagarDrops(s, j, custoDe(s, i, a.reducao), corExigida(s, i), a.pagamento);
   if (daMao) p.reducoes = p.reducoes.filter((r) => !casaReducao(c, r)); // a redução vale para uma carta só
+  if (a.liberada) p.liberadas = p.liberadas.filter((g) => !g.includes(i)); // só uma de cada grupo
   if (a.descarta !== undefined) mover(s, a.descarta, "descarte");
   if (comp.custoVida) perderVida(s, j, comp.custoVida, j, i);
   const de = retirar(s, i);
@@ -288,7 +295,6 @@ function habilidadesUsaveis(s, j) {
     if (dropsAtivos(s, j) < (h.custo.drops ?? 0)) return;
     if (h.umaVez && p.usos[`${fonte}:${n}`]) return;
     if (h.condicao === "causouPerda" && !p.causouPerda) return;
-    if (h.minDescarte && p.descarte.length < h.minDescarte) return; // Fenrir (C7)
     // Habilidades de Alter Ego e de Tática pagam com DROPs de qualquer cor; o jogador escolhe quais.
     const pagamentos = formasDePagar(s, j, h.custo.drops ?? 0);
     const comAlvo = h.alvo ? alvos(s, h.alvo, j, fonte) : [undefined];
@@ -325,6 +331,8 @@ export function jogadasLegais(s, j) {
   const podeAgora = (i) => dadosDe(s, i).type === "Reação" || principalLivre;
   for (const i of p.mao) if (podeAgora(i)) lista.push(...formasDeJogar(s, j, i));
   for (const i of p.descarte) if (compDe(s, i).improvisar && podeAgora(i)) lista.push(...formasDeJogar(s, j, i));
+  // Burnout: as cartas que a 2ª habilidade liberou seguem o tempo do próprio tipo (Ação só no seu turno).
+  for (const i of p.liberadas.flat()) if (podeAgora(i)) lista.push(...formasDeJogar(s, j, i).map((a) => ({ ...a, liberada: true })));
   lista.push(...habilidadesUsaveis(s, j));
   if (principalLivre && p.ativo && (s.turno > 1 || s.cfg.primeiroTurnoAtaca)) lista.push({ tipo: "atacar" });
   return lista;
@@ -332,7 +340,7 @@ export function jogadasLegais(s, j) {
 
 const chavePagamento = (p) => Object.entries(p).filter(([, q]) => q).sort().map(([c, q]) => `${c}${q}`).join();
 /** Mesma jogada. Uma jogada sem `pagamento` vale como qualquer pagamento (o motor escolhe as cores). */
-export const mesma = (a, b) => ["tipo", "opcao", "carta", "alvo", "alvo2", "descarta", "fonte", "n"].every((k) => a[k] === b[k])
+export const mesma = (a, b) => ["tipo", "opcao", "carta", "alvo", "alvo2", "descarta", "fonte", "n", "liberada"].every((k) => a[k] === b[k])
   && (!b.pagamento || (a.pagamento && chavePagamento(a.pagamento) === chavePagamento(b.pagamento)));
 
 export function aplicar(estado, j, acao) {
@@ -462,7 +470,7 @@ function pedirOrdemGatilhos(s) {
 }
 
 /** Operações que não olham a carta de onde vêm: tanto faz qual das cópias resolve primeiro. */
-const NAO_OLHAM_A_FONTE = new Set(["comprar", "perderVida", "ganharVida", "premeditar", "ativarDrop", "ativarAE", "descartarTopo", "maoParaFundoDe"]);
+const NAO_OLHAM_A_FONTE = new Set(["comprar", "perderVida", "ganharVida", "premeditar", "ativarDrop", "ativarAE", "descartarTopo", "descartarTopoTodos", "maoParaFundoDe"]);
 
 /**
  * Com o pendente "ordemGatilhos" aberto: a ordem escolhida pode mudar alguma coisa? Só responde "não" quando os
@@ -489,10 +497,12 @@ function empilharGatilho(s) {
   s.gatilhos.sort((a, b) => (a.ctrl === s.ativo ? 0 : 1) - (b.ctrl === s.ativo ? 0 : 1));
   if (pedirOrdemGatilhos(s)) return;
   const g = s.gatilhos[0], nome = g.fonte === "AE" ? CARTAS.get(s.jogadores[g.ctrl].alterEgo).name : dadosDe(s, g.fonte).name;
+  const chaveUso = `${g.fonte}:${g.nome}`, usos = s.jogadores[g.ctrl].usos;
+  if (g.umaVez && usos[chaveUso]) { s.gatilhos.shift(); return; } // "uma vez durante o seu turno" (Spark, Kimera)
   if ((g.custoDrops || g.opcional) && !g.aceito) {
     if (g.custoDrops && dropsAtivos(s, g.ctrl) < g.custoDrops) { s.gatilhos.shift(); return; }
-    const usos = formasDePagar(s, g.ctrl, g.custoDrops ?? 0).map((pagamento) => (pagamento ? { usar: true, pagamento } : { usar: true }));
-    s.pendente = { tipo: "gatilho", jogador: g.ctrl, texto: `${nome}: usar o efeito${g.custoDrops ? ` desativando ${g.custoDrops} DROPs` : ""}?`, opcoes: [...usos, { usar: false }] };
+    const formas = formasDePagar(s, g.ctrl, g.custoDrops ?? 0).map((pagamento) => (pagamento ? { usar: true, pagamento } : { usar: true }));
+    s.pendente = { tipo: "gatilho", jogador: g.ctrl, texto: `${nome}: usar o efeito${g.custoDrops ? ` desativando ${g.custoDrops} DROPs` : ""}?`, opcoes: [...formas, { usar: false }] };
     return;
   }
   if (g.alvo && g.alvoEscolhido === undefined) {
@@ -505,6 +515,7 @@ function empilharGatilho(s) {
     g.alvoEscolhido = lista[0];
   }
   if (g.custoDrops) pagarDrops(s, g.ctrl, g.custoDrops, null, g.pagamento);
+  if (g.umaVez) usos[chaveUso] = true;
   s.gatilhos.shift();
   empilhar(s, { tipo: "gatilho", ctrl: g.ctrl, fonte: g.fonte, alvo: g.alvoEscolhido, ops: g.ops, deAcao: g.fonte !== "AE" && dadosDe(s, g.fonte).type === "Ação" });
   darPrioridade(s, s.ativo);

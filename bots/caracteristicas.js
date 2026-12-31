@@ -6,6 +6,7 @@ import { CARTAS, COMPORTAMENTO } from "../engine/cartas.js";
 
 const dono = (v, alvo, eu) => {
   if (typeof alvo === "string" && alvo.startsWith("AE")) return Number(alvo.slice(2)) === eu ? "meu" : "rival";
+  if (typeof alvo === "string" && alvo.startsWith("D")) return Number(alvo[1]) === eu ? "meu" : "rival"; // DROP
   if (typeof alvo === "string") return v.pilha.find((x) => x.id === alvo)?.ctrl === eu ? "meu" : "rival";
   return v.cartas[alvo].dono === eu ? "meu" : "rival";
 };
@@ -20,7 +21,7 @@ function valor(v, i) {
 const nomesOps = (ops) => (ops ?? []).flatMap((op) => [op[0], ...op.slice(1).filter(Array.isArray).flatMap((x) => (typeof x[0] === "string" ? nomesOps([x]) : nomesOps(x)))]);
 /**
  * Ordem de vários efeitos ao mesmo tempo: os que preparam (ativam o Alter Ego, descartam do topo, devolvem um
- * anexo, o que ativa a Kimera) vêm antes dos que conferem condição (Disparo Sequenciado, Iniciais Heresias).
+ * anexo, o que ativa a Kimera) vêm antes dos que conferem condição (Disparo Sequenciado, Iniciar Heresias).
  */
 const PREPARAM = ["ativarAE", "reativar", "devolverAnexoSeu", "descartarTopo", "descartarTopoTodos", "descartarTopoDeJogador"];
 const CONFEREM = ["seAeAtivado", "seDescartouTopo"];

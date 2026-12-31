@@ -101,14 +101,16 @@ test("Carga Seletiva (C2): pode devolver a si mesma, depois até uma carta do op
   assert.equal(zona(s, dele), "mao");
 });
 
-test("Tensão Alternada (C2): ao atacar, devolve uma carta anexada (de qualquer Alter Ego) à mão do dono", () => {
+test("Tensão Alternada: ao atacar, devolve uma Defensiva de custo 2 ou menor (de qualquer Alter Ego) à mão do dono", () => {
   let s = mesa({ turno: 3 });
   por(s, 0, "ACO-0018", "anexos");
-  const def = por(s, 1, "ACD-0012", "anexos");
+  const def = por(s, 1, "ACD-0012", "anexos"), minha = por(s, 0, "ACD-0001", "anexos"), cara = por(s, 1, "ACD-0010", "anexos");
   s = agir(s, { tipo: "atacar" });
+  assert.deepEqual(s.pendente.opcoes.map((o) => o.alvo), [minha, def], "nem Ofensiva, nem custo 3");
   s = assentar(escolher(s, (o) => o.alvo === def));
   assert.equal(zona(s, def), "mao");
-  assert.equal(vida(s, 1), 36 - (5 + 2 - 1), "sem a defensiva");
+  assert.equal(vida(s, 1), 36 - (5 + 2 - 2 - 1), "só a Ursa Maior (2) defendeu");
+  assert.equal(zona(s, cara), "descarte");
 });
 
 /* ---------- C3: quando é o oponente, ele escolhe ---------- */
@@ -130,7 +132,7 @@ test("Extorção (C3): no final do ataque, o jogador alvo escolhe e descarta uma
 
 test("Punir Ganância (C3): até o seu próximo turno, quem comprar por efeito põe uma carta da mão no fundo (ele escolhe)", () => {
   let s = mesa({ decks: [BURNOUT, NEBULA] });
-  darDrops(s, 0, "Azul", 3); darDrops(s, 1, "Azul", 1);
+  darDrops(s, 0, "Azul", 3); darDrops(s, 1, "Azul", 2);
   s = jogarCarta(s, por(s, 0, "REE-0008", "mao"));
   const conv = por(s, 1, "REA-0004", "mao");
   s = passarDois(agir(passar(s), { tipo: "jogar", carta: conv })); // Convergência: põe uma no fundo e compra duas
@@ -171,7 +173,8 @@ test("Exumar (C6): descartada do topo pelo seu efeito, pode ser jogada de graça
   s = escolher(s, (o) => o.carta === veneno);
   assert.equal(s.pilha.at(-1).carta, veneno, "Veneno Carmesim entra na pilha e pode ser respondido");
   s = assentar(s);
-  assert.equal(vida(s, 0), 34 + 3);
+  assert.equal(vida(s, 0), 34 + 2);
+  assert.equal(vida(s, 1), 36 - 2);
   assert.equal(ativos(s, 0), 0, "Veneno Carmesim não custou nada");
   assert.equal(zona(s, veneno), "descarte");
 });
@@ -223,28 +226,23 @@ test("Busca Oculta: compra uma e só um oponente pode ser o alvo", () => {
 
 /* ---------- C7, B3: Fenrir ---------- */
 
-test("Fenrir (C7, B3): precisa de 3 no descarte; volta três ao fundo, uma anexada ganha 1 e Fenrir ganha 1 de Vida", () => {
+test("Fenrir: uma carta anexada a ele ganha 2 e ele ganha 1 de Vida, uma vez por turno; sem anexada, não pode usar", () => {
   let s = mesa({ decks: [FENRIR, SPARK] });
   darDrops(s, 0, "Verde", 2);
-  const anexo = por(s, 0, "ACD-0011", "anexos");
-  s.jogadores[0].descarte.push(...s.jogadores[0].deck.splice(0, 2));
-  assert.ok(!jogadasLegais(s, 0).some((a) => a.fonte === "AE"), "só duas no descarte");
-  const tres = s.jogadores[0].deck.splice(0, 1);
-  s.jogadores[0].descarte.push(...tres);
-  s = passarDois(agir(s, { tipo: "habilidade", fonte: "AE", n: 0 }));
-  for (let k = 0; k < 2; k++) s = escolher(s, () => true);
-  s = assentar(s);
-  assert.equal(s.jogadores[0].descarte.length, 0);
-  assert.equal(atributo(s, anexo), 3 + 1);
+  assert.ok(!jogadasLegais(s, 0).some((a) => a.fonte === "AE"), "sem carta anexada não há alvo");
+  const anexo = por(s, 0, "ACD-0011", "anexos"), dele = por(s, 1, "ACD-0001", "anexos");
+  assert.ok(!jogadasLegais(s, 0).some((a) => a.fonte === "AE" && a.alvo === dele), "só as anexadas a Fenrir");
+  s = assentar(agir(s, { tipo: "habilidade", fonte: "AE", n: 0, alvo: anexo }));
+  assert.equal(atributo(s, anexo), 3 + 2);
   assert.equal(vida(s, 0), 34 + 1);
-  s.jogadores[0].descarte.push(...s.jogadores[0].deck.splice(0, 3));
+  assert.equal(s.jogadores[0].descarte.length, 0, "não mexe mais no descarte");
   assert.ok(!jogadasLegais(s, 0).some((a) => a.fonte === "AE"), "uma vez por turno");
 });
 
 test("Fenrir (B3): a habilidade vale no turno do oponente; e qualquer ganho de anexada pelos seus efeitos dá 1 de Vida", () => {
   let s = mesa({ decks: [FENRIR, SPARK], turno: 2 });
   darDrops(s, 0, "Verde", 3);
-  s.jogadores[0].descarte.push(...s.jogadores[0].deck.splice(0, 3));
+  por(s, 0, "ACD-0011", "anexos");
   s = passar(s);
   assert.ok(jogadasLegais(s, 0).some((a) => a.fonte === "AE"));
   s = mesa({ decks: [FENRIR, SPARK] });
@@ -366,12 +364,12 @@ test("Ursa Maior (C13): pode descartar três do topo e então pegar uma de custo
   let s = mesa();
   darDrops(s, 0, "Verde", 3);
   const [golpe] = topo(s, 0, ["REO-0001", "ACO-0019", "ACO-0009"]);
-  const outraUrsa = por(s, 0, "ACD-0010", "descarte");
+  const ursaCara = por(s, 0, "ACD-0010", "descarte");
   por(s, 0, "ACO-0017", "descarte"); // outra opção, para haver escolha
   s = passarDois(agir(s, { tipo: "jogar", carta: por(s, 0, "ACD-0010", "mao") }));
   s = escolher(s, (o) => o.usar === true);
   s = passarDois(s);
-  assert.ok(!s.pendente.opcoes.some((o) => o.carta === outraUrsa), "exceto por Ursa Maior");
+  assert.ok(!s.pendente.opcoes.some((o) => o.carta === ursaCara), "Ursa Maior custa 3");
   s = assentar(escolher(s, (o) => o.carta === golpe));
   assert.equal(zona(s, golpe), "mao");
 });

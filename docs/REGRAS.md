@@ -13,7 +13,7 @@ O que não está aqui não está definido: veja `PERGUNTAS.md`.
 
 | Alter Ego | Cores | Vida | Ataque | Defesa |
 |---|---|---|---|---|
-| Burnout | Vermelho / Verde | 38 | 5 | 0 |
+| Burnout | Vermelho / Verde | 40 | 5 | 0 |
 | Fenrir | Verde / Roxo | 34 | 4 | 1 |
 | Spark | Azul / Vermelho | 36 | 3 | 1 |
 | Kimera | Amarelo / Azul | 36 | 3 | 1 |
@@ -55,8 +55,9 @@ O que não está aqui não está definido: veja `PERGUNTAS.md`.
   - Reação - Ofensiva: em qualquer momento em que houver prioridade: durante o ataque (depois da declaração e antes do dano), no turno do oponente, em resposta a outra Reação - Ofensiva. Fica anexada até o fim do seu próximo ataque. (Autor, 24/12/2026.)
   - Reação - Defensiva: em qualquer momento, inclusive fora de combate, para deixar uma defesa pronta. (Autor, 24/12/2026.)
 - Ação - Ofensiva: anexada na fase principal, antes ou depois do ataque. Se for anexada depois do ataque, desanexa no fim do próximo ataque, que pode ser ainda neste turno (Kimera, Armadilha) ou no seu próximo turno. (Autor, 24/12/2026.)
-- Habilidade rápida: a que diz "todos os turnos", "em qualquer turno", "uma vez durante o turno" ou "uma vez no turno" (Fenrir, Garganta do Diabo, Lucro de Ativos, Serenidade do Predador, a 1ª do Burnout, a 1ª da Dra. Nebula). Pode ser usada no turno do oponente e responde também a Reações.
-- Habilidade lenta: todas as outras, como "no seu turno" e "uma vez durante o seu turno" (2ª do Burnout). Só no seu turno.
+- Habilidade rápida: a que diz "todos os turnos", "em qualquer turno", "uma vez durante o turno" ou "uma vez no turno" (Fenrir, as duas do Burnout, a 1ª da Dra. Nebula, Garganta do Diabo, Lucro de Ativos, Serenidade do Predador, Expansão Voltaica, Sentido Rapina, Liberdade Condicional). Pode ser usada no turno do oponente e responde também a Reações.
+- Habilidade lenta: todas as outras, como "durante o seu turno" (Segundo Sol, Sétima Lua Cheia, Hostilidade Superior, Reerguer, Descarte de Amostras). Só no seu turno.
+- "Ao atacar, uma vez durante o seu turno" (Spark, Kimera): só um ataque por turno pode usar o efeito. Se recusar num ataque, pode usar no seguinte.
 - "Até o final do próximo Combate" (Hostilidade Superior), usado no meio de um combate, vale para esse combate: a fase de combate ainda não terminou, então o "próximo" ainda é o atual. (Autor, 24/12/2026.)
 - "Ao atacar" e gatilhos parecidos só existem naquela janela.
 - Uma carta de anexar pode ser cancelada antes de anexar. Se a carta que cancela permitir, dá para cancelar a própria carta.
@@ -90,7 +91,7 @@ Complementos:
 - "Perder Pontos de Vida" por efeito não é dano de combate e não passa pelas defesas (leitura do protótipo: Arame Farpado e Ponto de Ignição tiram Vida direto).
 
 ### Exemplos para virar teste
-- **Combate simples.** Spark (3) + Feixe Rápido (1) ataca Burnout (defesa 0) com Arame Farpado (resistência 1). Total 4: a Arame absorve 1 e é destruída; Burnout perde 3. Depois o efeito da Arame tira 2 de Vida do Spark. Feixe Rápido vai para o descarte.
+- **Combate simples.** Spark (3) + Feixe Rápido (1) ataca Burnout (defesa 0) com Arame Farpado (resistência 1). Total 4: a Arame absorve 1 e é destruída; Burnout perde 3. Depois o efeito da Arame tira 2 de Vida do Spark ("de um oponente"). Feixe Rápido vai para o descarte.
 - **Excedente.** Spark (3) ataca Burnout com Vitalidade Feroz (1, mais abaixo) e Olhos de Tigre (3). A Vitalidade absorve 1 e é destruída; a Olhos absorve 2 e fica com 1. Burnout não perde Vida.
 - **Pilha.** Feixe Rápido anexado: "compre uma carta" entra na pilha. Burnout responde com Ponto de Ignição: Spark perde 1 primeiro. Depois a compra resolve e dispara a habilidade do Spark: o alvo perde 1.
 
@@ -140,10 +141,13 @@ Depois, o jogo volta para a fase principal.
 ## 11. Decisões e contas
 - Toda escolha que uma carta pede (alvo, qual carta, qual defensiva) é de quem jogou a carta. Exceção: quando o texto manda o oponente descartar ou pôr no fundo uma carta da própria mão, o oponente escolhe qual.
 - O texto da carta resolve na ordem em que está escrito.
+- As cartas não usam mais a palavra "alvo": quando o texto pede uma carta, um jogador, um Alter Ego, um DROP ou uma habilidade, o alvo fica implícito. Tudo pode ser alvo; o que limita é a frase. "O seu Alter Ego" é só o que você controla, "de um oponente" é só de um oponente e "de um jogador" ou "um Alter Ego" é qualquer um, inclusive o seu. (Autor, 28/12/2026.)
 - Uma carta com alvo só pode ser jogada se houver alvo válido, e precisa de todos os alvos que pede (Ordem do Caçador: 3). Os DROPs desativados para pagar a carta já contam como desativados.
 - "Enquanto estiver anexado, até o final desse turno, toda vez que...": só vale no turno em que a carta foi anexada; o ponto ganho fica na carta enquanto ela estiver no campo.
-- "A sua próxima carta ... terá o custo reduzido" (Torre Bélica, Neutralizar o Alvo): a carta reduzida é jogada logo depois da resolução. Com "neste turno" (Otimizar Recursos), vale para a primeira carta que cumprir o requisito.
+- "A sua próxima carta ... terá o custo reduzido" (Torre Bélica, Neutralizar o Alvo): a carta reduzida é jogada logo depois da resolução. Otimizar Recursos vale para a primeira carta que cumprir o requisito; o prazo está em aberto (V5).
 - Divisões sempre arredondam para baixo.
 - Carta que não fica anexada nem em campo só vai para o descarte depois de o efeito dela terminar de resolver.
-- "Jogador alvo" (como em Extorção): quem jogou a carta escolhe o jogador, e esse jogador descarta.
+- "Um jogador" (antes "jogador alvo", como em Extorção): quem jogou a carta escolhe o jogador, e esse jogador descarta.
+- Reforço perene: não pode ser jogado se você já tem outro anexado.
+- Medida Restritiva: mira um DROP ativo de qualquer jogador. O DROP que paga a carta não serve de alvo.
 - Investida Feroz: todas as cartas de ataque anexadas somam no ataque, inclusive as que ela anexou.

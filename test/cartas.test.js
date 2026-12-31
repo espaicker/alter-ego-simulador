@@ -29,7 +29,7 @@ test("Tributo Vital: cada DROP que o oponente desativar tira 1 de Vida, até o c
   s = agir(passar(s), { tipo: "jogar", carta: ign, alvo: "AE0" });
   s = assentar(s);
   assert.equal(vida(s, 1), 36 - 1, "pagou 1 DROP");
-  assert.equal(vida(s, 0), 38 - 1, "Ponto de Ignição");
+  assert.equal(vida(s, 0), 40 - 1, "Ponto de Ignição");
   s = proximoTurno(s); // turno do Spark: o efeito continua
   assert.equal(s.efeitos.length, 1);
   s = proximoTurno(s); // começo do próximo turno do Burnout
@@ -46,7 +46,7 @@ test("Reação em Cadeia: a cada três cartas nas duas mãos, o Alter Ego alvo p
   assert.equal(vida(s, 1), 36 - Math.floor((3 + 5) / 3));
 });
 
-test("Planejar Emboscada: destrói uma carta sua e depois uma Tática - Superior", () => {
+test("Planejar Emboscada: destrói uma carta sua e depois uma Tática em campo, Básica ou Superior", () => {
   let s = mesa();
   darDrops(s, 0, "Vermelho", 2);
   const minha = por(s, 0, "REO-0001", "anexos"), sup = por(s, 1, "TAS-0004", "campo");
@@ -57,9 +57,10 @@ test("Planejar Emboscada: destrói uma carta sua e depois uma Tática - Superior
   darDrops(s, 0, "Vermelho", 2);
   const a = por(s, 0, "REO-0001", "anexos"), b = por(s, 0, "TAB-0001", "campo"), basica = por(s, 1, "TAB-0003", "campo");
   s = passarDois(agir(s, { tipo: "jogar", carta: por(s, 0, "REE-0006", "mao") }));
-  s = assentar(escolher(s, (o) => o.carta === a));
+  s = escolher(s, (o) => o.carta === a);
+  s = assentar(escolher(s, (o) => o.carta === basica));
   assert.equal(zona(s, b), "campo");
-  assert.equal(zona(s, basica), "campo", "Tática - Básica não é destruída");
+  assert.equal(zona(s, basica), "descarte", "Básica também serve");
 });
 
 test("Senda da Navalha: o Alter Ego perde Vida igual ao atributo da carta escolhida", () => {
@@ -67,9 +68,10 @@ test("Senda da Navalha: o Alter Ego perde Vida igual ao atributo da carta escolh
   darDrops(s, 0, "Vermelho", 3);
   const olhos = por(s, 1, "ACD-0011", "anexos");
   const arame = por(s, 1, "ACD-0001", "anexos");
-  s = passarDois(agir(s, { tipo: "jogar", carta: por(s, 0, "REE-0007", "mao"), alvo: "AE1" }));
-  assert.deepEqual(s.pendente.opcoes.map((o) => o.carta), [olhos, arame]);
-  s = assentar(escolher(s, (o) => o.carta === olhos));
+  const minha = por(s, 0, "ACD-0012", "anexos"), senda = por(s, 0, "REE-0007", "mao");
+  assert.deepEqual(jogadasLegais(s, 0).filter((a) => a.carta === senda).map((a) => a.alvo), [olhos, arame], "só cartas do oponente");
+  assert.ok(minha);
+  s = jogarCarta(s, senda, { alvo: olhos });
   assert.equal(vida(s, 1), 36 - 3);
 });
 
@@ -82,11 +84,12 @@ test("Marcado em Brasa: o oponente perde 1 a cada compra, inclusive a da etapa d
 
 /* ---------- Azul ---------- */
 
-test("Reverter Proteção: devolve Ação - Defensiva de custo 2 ou menor à mão do dono", () => {
+test("Reverter Proteção: devolve Defensiva (Ação ou Reação) de custo 2 ou menor à mão do dono", () => {
   let s = mesa();
   darDrops(s, 0, "Azul", 1);
-  const arame = por(s, 1, "ACD-0001", "anexos"), olhos = por(s, 1, "ACD-0011", "anexos"), c = por(s, 0, "REA-0002", "mao");
-  assert.ok(!jogadasLegais(s, 0).some((a) => a.carta === c && a.alvo === olhos), "Olhos de Tigre é Reação");
+  const arame = por(s, 1, "ACD-0001", "anexos"), olhos = por(s, 1, "ACD-0011", "anexos"), cara = por(s, 1, "ACD-0010", "anexos"), c = por(s, 0, "REA-0002", "mao");
+  assert.ok(jogadasLegais(s, 0).some((a) => a.carta === c && a.alvo === olhos), "Olhos de Tigre é Reação - Defensiva");
+  assert.ok(!jogadasLegais(s, 0).some((a) => a.carta === c && a.alvo === cara), "custo 3");
   s = jogarCarta(s, c, { alvo: arame });
   assert.equal(zona(s, arame), "mao");
 });
@@ -145,7 +148,7 @@ test("Persistência da Carpa: anexa uma Ação - Ofensiva do descarte, que dispa
   const frenesi = por(s, 0, "ACO-0017", "descarte");
   s = jogarCarta(s, por(s, 0, "ACD-0009", "mao"));
   assert.equal(zona(s, frenesi), "anexos");
-  assert.equal(vida(s, 0), 38 - 2, "Frenesi: você perde 2 ao anexar");
+  assert.equal(vida(s, 0), 40 - 2, "Frenesi: você perde 2 ao anexar");
 });
 
 test("Ruptura: anexa uma Ação - Defensiva de custo 3 ou menor do descarte", () => {
@@ -177,19 +180,20 @@ test("Retroalimentar: descarta o topo e pega uma carta de custo 1 ou menor do de
   assert.equal(s.jogadores[0].descartouTopo, 1);
 });
 
-test("Investida Feroz: ao atacar, anexa do descarte até somar custo 7, e elas entram no ataque", () => {
+test("Investida Feroz: ao atacar, anexa do descarte até somar custo 8, e elas entram no ataque", () => {
   let s = mesa({ turno: 3 });
   por(s, 0, "ACO-0019", "anexos");
   const frenesi = por(s, 0, "ACO-0017", "descarte"), golpe = por(s, 0, "REO-0001", "descarte");
-  por(s, 0, "ACO-0009", "descarte"); // custo 5: não cabe depois das outras
+  por(s, 0, "ACO-0009", "descarte"); // custo 5: ainda cabe, mas fica
   s = passarDois(agir(s, { tipo: "atacar" }));
   s = escolher(s, (o) => o.carta === frenesi);
   s = escolher(s, (o) => o.carta === golpe);
-  assert.equal(s.pendente, null, "sobrou custo 3: Ruptura (5) não cabe, e acabou sozinho");
+  assert.match(s.pendente.texto, /restante: 5/, "8 menos 2 e 1");
+  s = escolher(s, (o) => o.parar);
   s = assentar(s);
   assert.equal(s.jogadores[0].descarte.filter((i) => s.cartas[i].id === "ACO-0009").length, 1);
-  assert.equal(vida(s, 0), 38 - 2, "Frenesi anexada dispara o Ao anexar");
-  assert.equal(vida(s, 1), 36 - (5 + 2 + 4 + 2 - 1), "Burnout 5 + Investida 2 + Frenesi 4 + Golpe 2, menos a defesa do Spark");
+  assert.equal(vida(s, 0), 40 - 2, "Frenesi anexada dispara o Ao anexar");
+  assert.equal(vida(s, 1), 36 - (5 + 1 + 4 + 2 - 1), "Burnout 5 + Investida 1 + Frenesi 4 + Golpe 2, menos a defesa do Spark");
 });
 
 test("Naturalizar Terreno: descarta uma carta da mão e destrói a Tática alvo", () => {
@@ -201,14 +205,14 @@ test("Naturalizar Terreno: descarta uma carta da mão e destrói a Tática alvo"
   assert.equal(zona(s, t), "descarte");
 });
 
-test("Desenvolvimento Inesperado: carta Verde anexada ganha 2 até o final do turno", () => {
+test("Desenvolvimento Inesperado: carta Verde anexada ganha 2, e o ganho fica", () => {
   let s = mesa();
   darDrops(s, 0, "Verde", 1);
   const v = por(s, 0, "ACD-0012", "anexos");
   s = jogarCarta(s, por(s, 0, "REA-0008", "mao"), { alvo: v });
   assert.equal(atributo(s, v), 3);
   s = proximoTurno(s);
-  assert.equal(atributo(s, v), 1);
+  assert.equal(atributo(s, v), 3);
 });
 
 test("Garras Caniforme: olha três, uma vai para a mão e duas para o descarte", () => {
@@ -265,10 +269,10 @@ test("Sifão de Vida: a cada cinco cartas nos dois descartes, o alvo perde 1 e v
   s.jogadores[1].descarte.push(...s.jogadores[1].deck.splice(0, 4));
   s = jogarCarta(s, por(s, 0, "ACE-0006", "mao"), { alvo: "AE1" });
   assert.equal(vida(s, 1), 36 - 2);
-  assert.equal(vida(s, 0), 38 + 2);
+  assert.equal(vida(s, 0), 40 + 2);
 });
 
-test("Adentrar o Oculto e Iniciais Heresias: descartar duas do topo no turno dá +3 de Dano", () => {
+test("Adentrar o Oculto e Iniciar Heresias: descartar duas do topo no turno dá +3 de Dano", () => {
   const atacar = (descartadas) => {
     let s = mesa({ turno: 3 });
     s.jogadores[0].descartouTopo = descartadas;
@@ -300,12 +304,12 @@ test("A qualquer custo: cancela a carta do oponente e você perde Vida igual ao 
   s = assentar(agir(s, { tipo: "jogar", carta: c, alvo: s.pilha[0].id }));
   assert.equal(zona(s, frenesi), "descarte");
   assert.equal(vida(s, 1), 36 - 2);
-  assert.equal(vida(s, 0), 38, "Frenesi não anexou");
+  assert.equal(vida(s, 0), 40, "Frenesi não anexou");
 });
 
 test("Pesquisa suspensa: o oponente não compra por efeitos até o seu próximo turno; a compra do turno vale", () => {
   let s = mesa();
-  darDrops(s, 0, "Roxo", 3); darDrops(s, 1, "Azul", 1);
+  darDrops(s, 0, "Roxo", 3); darDrops(s, 1, "Azul", 2);
   s = jogarCarta(s, por(s, 0, "REE-0012", "mao"));
   const conv = por(s, 1, "REA-0004", "mao"), mao = s.jogadores[1].mao.length;
   s = passarDois(agir(passar(s), { tipo: "jogar", carta: conv }));
@@ -376,7 +380,7 @@ test("Kimera: devolver a anexada com Troca Instantânea também ativa", () => {
   assert.ok(s.jogadores[0].ativo);
 });
 
-test("Otimizar Recursos: a próxima Ação Amarela da mão custa 2 a menos, só neste turno e só uma vez", () => {
+test("Otimizar Recursos: a próxima Ação Amarela da mão custa 2 a menos, uma vez só; a redução espera a carta (V5)", () => {
   let s = mesa({ decks: [KIMERA, SPARK] });
   darDrops(s, 0, "Amarelo", 1);
   s = jogarCarta(s, por(s, 0, "ACA-0003", "mao"));
@@ -388,7 +392,7 @@ test("Otimizar Recursos: a próxima Ação Amarela da mão custa 2 a menos, só 
   s = mesa({ decks: [KIMERA, SPARK] });
   darDrops(s, 0, "Amarelo", 1);
   s = proximoTurno(proximoTurno(jogarCarta(s, por(s, 0, "ACA-0003", "mao"))));
-  assert.equal(custoDe(s, por(s, 0, "ACO-0011", "mao")), 2, "acaba no fim do turno");
+  assert.equal(custoDe(s, por(s, 0, "ACO-0011", "mao")), 0, "sem prazo no texto: continua valendo");
 });
 
 test("Aparar e Reflexo Colateral: ao anexar, ativam 1 DROP desativado", () => {
@@ -417,16 +421,6 @@ test("Disparo Sequenciado sem o Alter Ego ter sido ativado por efeito: sem bônu
   por(s, 0, "ACO-0011", "anexos");
   s = atacar(s);
   assert.equal(vida(s, 1), 36 - (3 - 1));
-});
-
-test("Medida Restritiva: no final do ataque, ativa 1 DROP", () => {
-  let s = mesa({ decks: [KIMERA, SPARK], turno: 3 });
-  darDrops(s, 0, "Amarelo", 2);
-  por(s, 0, "ACO-0014", "anexos");
-  s = agir(s, { tipo: "atacar" });
-  s = assentar(escolher(s, (o) => o.usar === true)); // paga 2
-  if (s.pendente) s = assentar(escolher(s, (o) => o.nao));
-  assert.equal(s.jogadores[0].drops.filter((d) => d.ativo).length, 1);
 });
 
 test("Mandato da Rainha: embaralha uma carta de custo 1 do descarte e ativa 1 DROP Amarelo", () => {
@@ -492,7 +486,7 @@ test("Queima de Arquivo: perde 2 de Vida como custo e compra duas; Improvisar do
   darDrops(s, 0, "Vermelho", 3);
   const q = por(s, 0, "ACA-0001", "descarte"), mao = s.jogadores[0].mao.length;
   s = jogarCarta(s, q);
-  assert.equal(vida(s, 0), 38 - 2);
+  assert.equal(vida(s, 0), 40 - 2);
   assert.equal(s.jogadores[0].mao.length, mao + 2);
   assert.equal(s.jogadores[0].deck.at(-1), q, "improvisada vai para o fundo");
 });
